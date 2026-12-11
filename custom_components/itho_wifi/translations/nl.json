@@ -79,33 +79,87 @@
   },
   "entity": {
     "sensor": {
-      "temperature": { "name": "Temperatuur" },
-      "humidity": { "name": "Luchtvochtigheid" },
-      "ppmw": { "name": "Absolute luchtvochtigheid" },
-      "speed_status": { "name": "Snelheidsstatus" },
-      "exhaust_fan_speed": { "name": "Afvoer ventilatorsnelheid" },
-      "inlet_fan_speed": { "name": "Aanvoer ventilatorsnelheid" },
-      "fan_speed_rpm": { "name": "Ventilatorsnelheid" },
-      "fan_setpoint_rpm": { "name": "Ventilator setpoint" },
-      "ventilation_setpoint": { "name": "Ventilatie setpoint" },
-      "remaining_time": { "name": "Resterende tijd" },
-      "co2_level": { "name": "CO2-niveau" },
-      "indoor_humidity": { "name": "Luchtvochtigheid binnen" },
-      "indoor_temperature": { "name": "Temperatuur binnen" },
-      "outdoor_temperature": { "name": "Temperatuur buiten" },
-      "exhaust_temperature": { "name": "Afvoertemperatuur" },
-      "supply_temperature": { "name": "Aanvoertemperatuur" },
-      "bypass_position": { "name": "Bypasspositie" },
-      "fan_info": { "name": "Ventilator stand" },
-      "filter_dirty": { "name": "Filter vervuild" },
-      "internal_fault": { "name": "Interne fout" },
-      "error_code": { "name": "Foutcode" },
-      "total_operation_hours": { "name": "Totaal bedrijfsuren" },
-      "startup_counter": { "name": "Opstartteller" },
-      "postheat": { "name": "Naverwarming" },
-      "preheat": { "name": "Voorverwarming" },
-      "inflow": { "name": "Aanvoer luchtstroom" },
-      "exhaust_flow": { "name": "Afvoer luchtstroom" }
+      "temperature": {
+        "name": "Temperatuur"
+      },
+      "humidity": {
+        "name": "Luchtvochtigheid"
+      },
+      "ppmw": {
+        "name": "Absolute luchtvochtigheid"
+      },
+      "speed_status": {
+        "name": "Snelheidsstatus"
+      },
+      "exhaust_fan_speed": {
+        "name": "Afvoer ventilatorsnelheid"
+      },
+      "inlet_fan_speed": {
+        "name": "Aanvoer ventilatorsnelheid"
+      },
+      "fan_speed_rpm": {
+        "name": "Ventilatorsnelheid"
+      },
+      "fan_setpoint_rpm": {
+        "name": "Ventilator setpoint"
+      },
+      "ventilation_setpoint": {
+        "name": "Ventilatie setpoint"
+      },
+      "remaining_time": {
+        "name": "Resterende tijd"
+      },
+      "co2_level": {
+        "name": "CO2-niveau"
+      },
+      "indoor_humidity": {
+        "name": "Luchtvochtigheid binnen"
+      },
+      "indoor_temperature": {
+        "name": "Temperatuur binnen"
+      },
+      "outdoor_temperature": {
+        "name": "Temperatuur buiten"
+      },
+      "exhaust_temperature": {
+        "name": "Afvoertemperatuur"
+      },
+      "supply_temperature": {
+        "name": "Aanvoertemperatuur"
+      },
+      "bypass_position": {
+        "name": "Bypasspositie"
+      },
+      "fan_info": {
+        "name": "Ventilator stand"
+      },
+      "filter_dirty": {
+        "name": "Filter vervuild"
+      },
+      "internal_fault": {
+        "name": "Interne fout"
+      },
+      "error_code": {
+        "name": "Foutcode"
+      },
+      "total_operation_hours": {
+        "name": "Totaal bedrijfsuren"
+      },
+      "startup_counter": {
+        "name": "Opstartteller"
+      },
+      "postheat": {
+        "name": "Naverwarming"
+      },
+      "preheat": {
+        "name": "Voorverwarming"
+      },
+      "inflow": {
+        "name": "Aanvoer luchtstroom"
+      },
+      "exhaust_flow": {
+        "name": "Afvoer luchtstroom"
+      }
     }
   },
   "issues": {
@@ -117,6 +171,22 @@
             "title": "Itho Spider {rf_id} toevoegen als thermostaat",
             "description": "De IthoWiFi add-on heeft een Itho Spider-ruimtethermostaat gevonden ({rf_id}). Toevoegen aan Home Assistant als thermostaat, zodat je de ruimtetemperatuur ziet en de gewenste temperatuur kunt aanpassen? Kies Negeren bij deze melding als je dat niet wilt. Je kunt dit later wijzigen in de opties van de integratie."
           }
+        }
+      }
+    }
+  },
+  "services": {
+    "set_timer": {
+      "name": "Timer instellen",
+      "description": "Laat de ventilator een gekozen aantal minuten op de timerstand draaien. Vereist add-on firmware 3.4.0 of nieuwer.",
+      "fields": {
+        "duration": {
+          "name": "Duur",
+          "description": "Timerduur in minuten (1 tot 255)."
+        },
+        "preset": {
+          "name": "Timercommando",
+          "description": "Te versturen timercommando. 'timer' is de gewone timer; timer1, timer2 en timer3 zijn de timerknoppen van de bediening, elk met deze duur in plaats van de ingestelde."
         }
       }
     }

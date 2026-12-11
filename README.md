@@ -12,6 +12,7 @@ Home Assistant integration for the [IthoWiFi add-on](https://github.com/arjenhie
 - **RF kWh meters** (Itho/Klimaatgarant, add-on with RF module, firmware 3.4.0 or newer): every meter configured on the add-on's kWh meters page becomes its own sub-device with an energy sensor per counter (total increasing, usable in the Energy dashboard) and a last-reply time
 - **Diagnostic sensors** for error codes, operation hours, startup counter, and more
 - **Timer buttons** for timer1, timer2, timer3 (cook30/cook60 for DemandFlow/QualityFlow devices)
+- **Timer with a free duration**: the `itho_wifi.set_timer` action starts a timer of 1 to 255 minutes on any fan entity (firmware 3.4.0 or newer)
 - **Fan demand slider** for direct speed control (not on a DemandFlow: its remote has no demand, medium or auto, so those controls are left out)
 - **Reboot button**
 - **Sensor selection** during setup — choose which sensors and diagnostics to include

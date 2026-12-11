@@ -6,12 +6,15 @@ import asyncio
 import math
 from typing import Any
 
+import voluptuous as vol
+
 from homeassistant.components.fan import (
     FanEntity,
     FanEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_platform
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -35,6 +38,18 @@ from .coordinator import (
     IthoStatusCoordinator,
 )
 from .entity import IthoEntity
+
+# Entity service: start a timer with a free duration (firmware 3.4.0+). The
+# preset picks the timer command; the duration byte in the remote frames is one
+# byte, so 1-255 minutes.
+SERVICE_SET_TIMER = "set_timer"
+ATTR_DURATION = "duration"
+ATTR_TIMER_PRESET = "preset"
+TIMER_PRESETS = ["timer", "timer1", "timer2", "timer3"]
+SET_TIMER_SCHEMA = {
+    vol.Required(ATTR_DURATION): vol.All(vol.Coerce(int), vol.Range(min=1, max=255)),
+    vol.Optional(ATTR_TIMER_PRESET, default="timer"): vol.In(TIMER_PRESETS),
+}
 
 PRESET_MODES = [
     PRESET_LOW,
@@ -181,6 +196,11 @@ async def async_setup_entry(
 
     if entities:
         async_add_entities(entities)
+
+    platform = entity_platform.async_get_current_platform()
+    platform.async_register_entity_service(
+        SERVICE_SET_TIMER, SET_TIMER_SCHEMA, "async_set_timer"
+    )
 
 
 def _default_demandflow_remotes(remotes_data: dict[str, Any]) -> list[str]:
@@ -331,6 +351,16 @@ class IthoFan(IthoEntity, FanEntity):
             await self.coordinator.api.send_rf_command(preset_mode, self._rf_index())
         else:
             await self.coordinator.api.send_command(preset_mode)
+        await self._async_refresh()
+
+    async def async_set_timer(self, duration: int, preset: str = "timer") -> None:
+        """Start a timer of `duration` minutes (set_timer service)."""
+        if self._use_rf_commands:
+            await self.coordinator.api.send_rf_command(
+                preset, self._rf_index(), duration=duration
+            )
+        else:
+            await self.coordinator.api.send_command(preset, duration=duration)
         await self._async_refresh()
 
     async def async_turn_on(
@@ -553,6 +583,15 @@ class IthoRemoteFan(CoordinatorEntity[IthoRemotesCoordinator], FanEntity):
             await api.send_rf_command(preset_mode, self._index)
         # Nudge the coordinator: last_cmd updates immediately in the
         # firmware, so a quick refresh reflects the new state.
+        await self.coordinator.async_request_refresh()
+
+    async def async_set_timer(self, duration: int, preset: str = "timer") -> None:
+        """Start a timer of `duration` minutes on this remote (set_timer service)."""
+        api = self.coordinator.api
+        if self._kind == "vr":
+            await api.send_vremote_command(preset, self._index, duration=duration)
+        else:
+            await api.send_rf_command(preset, self._index, duration=duration)
         await self.coordinator.async_request_refresh()
 
     async def async_turn_on(

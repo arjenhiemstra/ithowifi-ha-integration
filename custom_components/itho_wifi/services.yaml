@@ -1,0 +1,26 @@
+set_timer:
+  target:
+    entity:
+      integration: itho_wifi
+      domain: fan
+  fields:
+    duration:
+      required: true
+      example: 45
+      selector:
+        number:
+          min: 1
+          max: 255
+          unit_of_measurement: min
+          mode: box
+    preset:
+      required: false
+      default: timer
+      example: timer1
+      selector:
+        select:
+          options:
+            - timer
+            - timer1
+            - timer2
+            - timer3

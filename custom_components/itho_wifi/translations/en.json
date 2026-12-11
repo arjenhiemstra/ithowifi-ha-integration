@@ -86,33 +86,87 @@
   },
   "entity": {
     "sensor": {
-      "temperature": { "name": "Temperature" },
-      "humidity": { "name": "Humidity" },
-      "ppmw": { "name": "Absolute humidity" },
-      "speed_status": { "name": "Speed status" },
-      "exhaust_fan_speed": { "name": "Exhaust fan speed" },
-      "inlet_fan_speed": { "name": "Inlet fan speed" },
-      "fan_speed_rpm": { "name": "Fan speed" },
-      "fan_setpoint_rpm": { "name": "Fan setpoint" },
-      "ventilation_setpoint": { "name": "Ventilation setpoint" },
-      "remaining_time": { "name": "Remaining time" },
-      "co2_level": { "name": "CO2 level" },
-      "indoor_humidity": { "name": "Indoor humidity" },
-      "indoor_temperature": { "name": "Indoor temperature" },
-      "outdoor_temperature": { "name": "Outdoor temperature" },
-      "exhaust_temperature": { "name": "Exhaust temperature" },
-      "supply_temperature": { "name": "Supply temperature" },
-      "bypass_position": { "name": "Bypass position" },
-      "fan_info": { "name": "Fan info" },
-      "filter_dirty": { "name": "Filter dirty" },
-      "internal_fault": { "name": "Internal fault" },
-      "error_code": { "name": "Error code" },
-      "total_operation_hours": { "name": "Total operation hours" },
-      "startup_counter": { "name": "Startup counter" },
-      "postheat": { "name": "Post-heat" },
-      "preheat": { "name": "Pre-heat" },
-      "inflow": { "name": "Inlet airflow" },
-      "exhaust_flow": { "name": "Exhaust airflow" }
+      "temperature": {
+        "name": "Temperature"
+      },
+      "humidity": {
+        "name": "Humidity"
+      },
+      "ppmw": {
+        "name": "Absolute humidity"
+      },
+      "speed_status": {
+        "name": "Speed status"
+      },
+      "exhaust_fan_speed": {
+        "name": "Exhaust fan speed"
+      },
+      "inlet_fan_speed": {
+        "name": "Inlet fan speed"
+      },
+      "fan_speed_rpm": {
+        "name": "Fan speed"
+      },
+      "fan_setpoint_rpm": {
+        "name": "Fan setpoint"
+      },
+      "ventilation_setpoint": {
+        "name": "Ventilation setpoint"
+      },
+      "remaining_time": {
+        "name": "Remaining time"
+      },
+      "co2_level": {
+        "name": "CO2 level"
+      },
+      "indoor_humidity": {
+        "name": "Indoor humidity"
+      },
+      "indoor_temperature": {
+        "name": "Indoor temperature"
+      },
+      "outdoor_temperature": {
+        "name": "Outdoor temperature"
+      },
+      "exhaust_temperature": {
+        "name": "Exhaust temperature"
+      },
+      "supply_temperature": {
+        "name": "Supply temperature"
+      },
+      "bypass_position": {
+        "name": "Bypass position"
+      },
+      "fan_info": {
+        "name": "Fan info"
+      },
+      "filter_dirty": {
+        "name": "Filter dirty"
+      },
+      "internal_fault": {
+        "name": "Internal fault"
+      },
+      "error_code": {
+        "name": "Error code"
+      },
+      "total_operation_hours": {
+        "name": "Total operation hours"
+      },
+      "startup_counter": {
+        "name": "Startup counter"
+      },
+      "postheat": {
+        "name": "Post-heat"
+      },
+      "preheat": {
+        "name": "Pre-heat"
+      },
+      "inflow": {
+        "name": "Inlet airflow"
+      },
+      "exhaust_flow": {
+        "name": "Exhaust airflow"
+      }
     }
   },
   "issues": {
@@ -124,6 +178,22 @@
             "title": "Add Itho Spider {rf_id} as thermostat",
             "description": "The IthoWiFi add-on found an Itho Spider room thermostat ({rf_id}). Add it to Home Assistant as a thermostat, so you can see the room temperature and change the setpoint? Choose Ignore on this issue if you don't want it. You can change this later in the integration options."
           }
+        }
+      }
+    }
+  },
+  "services": {
+    "set_timer": {
+      "name": "Set timer",
+      "description": "Run the fan at the timer speed for a chosen number of minutes. Needs add-on firmware 3.4.0 or newer.",
+      "fields": {
+        "duration": {
+          "name": "Duration",
+          "description": "Timer duration in minutes (1 to 255)."
+        },
+        "preset": {
+          "name": "Timer command",
+          "description": "Timer command to send. 'timer' is the plain timer; timer1, timer2 and timer3 are the remote's timer buttons, each with this duration instead of the configured one."
         }
       }
     }

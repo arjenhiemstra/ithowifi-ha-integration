@@ -216,8 +216,12 @@ class IthoWiFiApi:
             "PUT", API_SETTINGS, json_data={"index": index, "value": value}
         )
 
-    async def send_command(self, command: str) -> dict[str, Any]:
+    async def send_command(
+        self, command: str, duration: int | None = None
+    ) -> dict[str, Any]:
         """Send a named fan command. Falls back to vremote on rejection.
+
+        duration: timer minutes for the timer commands (firmware 3.4.0+).
 
         Only called when use_rf_commands=False (RF-CO2 / RF-standalone
         users go through send_rf_command directly). The /api/v2/command
@@ -225,16 +229,17 @@ class IthoWiFiApi:
         devices like HRU-eco get a 400 with the firmware-supplied hint
         to use a virtual remote, which is what the fallback does.
         """
+        data: dict[str, Any] = {"command": command}
+        if duration is not None:
+            data["duration"] = duration
         try:
-            return await self._request(
-                "POST", API_COMMAND, json_data={"command": command}
-            )
+            return await self._request("POST", API_COMMAND, json_data=data)
         except IthoWiFiApiError as err:
             _LOGGER.debug(
                 "send_command(%r) direct path failed (%s), falling back to vremote",
                 command, err,
             )
-            return await self.send_vremote_command(command)
+            return await self.send_vremote_command(command, duration=duration)
 
     async def set_speed(
         self, speed: int, timer: int | None = None
@@ -272,24 +277,22 @@ class IthoWiFiApi:
         )
 
     async def send_vremote_command(
-        self, command: str, index: int = 0
+        self, command: str, index: int = 0, duration: int | None = None
     ) -> dict[str, Any]:
-        """Send virtual remote command."""
-        return await self._request(
-            "POST",
-            API_VREMOTE,
-            json_data={"command": command, "index": index},
-        )
+        """Send virtual remote command (duration: timer minutes, 3.4.0+)."""
+        data: dict[str, Any] = {"command": command, "index": index}
+        if duration is not None:
+            data["duration"] = duration
+        return await self._request("POST", API_VREMOTE, json_data=data)
 
     async def send_rf_command(
-        self, command: str, index: int = 0
+        self, command: str, index: int = 0, duration: int | None = None
     ) -> dict[str, Any]:
-        """Send RF remote command."""
-        return await self._request(
-            "POST",
-            API_RF_COMMAND,
-            json_data={"command": command, "index": index},
-        )
+        """Send RF remote command (duration: timer minutes, 3.4.0+)."""
+        data: dict[str, Any] = {"command": command, "index": index}
+        if duration is not None:
+            data["duration"] = duration
+        return await self._request("POST", API_RF_COMMAND, json_data=data)
 
     async def send_rf_co2(
         self, co2: int, index: int = 0
