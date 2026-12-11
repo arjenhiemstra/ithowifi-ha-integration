@@ -94,6 +94,16 @@ async def async_setup_entry(
                 )
             )
 
+    # Start timer: runs the timer for the minutes set on the "Timer duration"
+    # number (firmware 3.4.0+). Not on a DemandFlow, its timer frames carry no
+    # minutes byte.
+    if is_fan_device(device_type) and not is_demandflow_device(device_type):
+        entities.append(
+            IthoStartTimerButton(
+                status_coord, device_coord, data, data.get("remotes_coordinator")
+            )
+        )
+
     # Reboot button — always available regardless of device type.
     entities.append(IthoRebootButton(status_coord, device_coord))
 
@@ -144,6 +154,41 @@ class IthoCommandButton(IthoEntity, ButtonEntity):
             await self.coordinator.api.send_command(
                 self.entity_description.key
             )
+        await self.coordinator.async_request_refresh()
+
+
+class IthoStartTimerButton(IthoEntity, ButtonEntity):
+    """Button that starts a timer with the duration from the number entity."""
+
+    _attr_name = "Start timer"
+    _attr_icon = "mdi:timer-play-outline"
+
+    def __init__(
+        self,
+        coordinator: IthoStatusCoordinator,
+        device_info_coordinator: IthoDeviceInfoCoordinator,
+        entry_data: dict,
+        remotes_coordinator: IthoRemotesCoordinator | None = None,
+    ) -> None:
+        """Initialize the button."""
+        super().__init__(coordinator, device_info_coordinator)
+        self._entry_data = entry_data
+        self._remotes_coordinator = remotes_coordinator
+        info = device_info_coordinator.data or {}
+        self._attr_unique_id = f"{info.get('add-on_hwid', 'itho')}_start_timer"
+
+    async def async_press(self) -> None:
+        """Start the timer."""
+        duration = int(self._entry_data.get("timer_duration", 15))
+        if self.coordinator.use_rf_commands:
+            idx = (
+                pick_main_fan_rf_index(self._remotes_coordinator)
+                if self._remotes_coordinator is not None
+                else 0
+            )
+            await self.coordinator.api.send_rf_command("timer", idx, duration=duration)
+        else:
+            await self.coordinator.api.send_command("timer", duration=duration)
         await self.coordinator.async_request_refresh()
 
 

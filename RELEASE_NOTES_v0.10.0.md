@@ -4,4 +4,4 @@
 
 With older firmware or without configured meters nothing changes.
 
-- **Timer with a free duration.** New `itho_wifi.set_timer` action on every fan entity (main fan and per-remote fans): pick the number of minutes (1 to 255) and optionally the timer command (`timer`, or `timer1` to `timer3` to use that button with your own duration). Needs add-on firmware 3.4.0 or newer; on older firmware the add-on ignores the duration and the timer buttons keep their configured times.
+- **Timer with a free duration.** New `itho_wifi.set_timer` action on every fan entity (main fan and per-remote fans): pick the number of minutes (1 to 255) and optionally the timer command (`timer`, or `timer1` to `timer3` to use that button with your own duration). Needs add-on firmware 3.4.0 or newer; on older firmware the add-on ignores the duration and the timer buttons keep their configured times. On the device there are also a **Timer duration** number (minutes, remembered across restarts) and a **Start timer** button that runs the fan for that many minutes, so the duration can be set from a dashboard without an automation.

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.components.number import NumberEntity, NumberMode, RestoreNumber
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -42,9 +42,63 @@ async def async_setup_entry(
 
     entities: list[NumberEntity] = [
         IthoFanDemandNumber(status_coord, device_coord),
+        IthoTimerDurationNumber(status_coord, device_coord, data),
     ]
 
     async_add_entities(entities)
+
+
+TIMER_DURATION_KEY = "timer_duration"
+TIMER_DURATION_DEFAULT = 15
+
+
+class IthoTimerDurationNumber(IthoEntity, RestoreNumber):
+    """Minutes for the "Start timer" button (firmware 3.4.0+).
+
+    Stored in hass.data for the entry so the button can read it; restored
+    across restarts. Nothing is sent to the add-on when the value changes.
+    """
+
+    _attr_name = "Timer duration"
+    _attr_icon = "mdi:timer-cog-outline"
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_min_value = 1
+    _attr_native_max_value = 255
+    _attr_native_step = 1
+    _attr_native_unit_of_measurement = "min"
+    _attr_mode = NumberMode.BOX
+
+    def __init__(
+        self,
+        coordinator: IthoStatusCoordinator,
+        device_info_coordinator: IthoDeviceInfoCoordinator,
+        entry_data: dict[str, Any],
+    ) -> None:
+        """Initialize the number."""
+        super().__init__(coordinator, device_info_coordinator)
+        self._entry_data = entry_data
+        info = device_info_coordinator.data or {}
+        self._attr_unique_id = f"{info.get('add-on_hwid', 'itho')}_timer_duration"
+        self._value = TIMER_DURATION_DEFAULT
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last value."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_number_data()
+        if last is not None and last.native_value is not None:
+            self._value = int(last.native_value)
+        self._entry_data[TIMER_DURATION_KEY] = self._value
+
+    @property
+    def native_value(self) -> float:
+        """Return the duration in minutes."""
+        return self._value
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Store the duration."""
+        self._value = int(value)
+        self._entry_data[TIMER_DURATION_KEY] = self._value
+        self.async_write_ha_state()
 
 
 class IthoFanDemandNumber(IthoEntity, NumberEntity):
