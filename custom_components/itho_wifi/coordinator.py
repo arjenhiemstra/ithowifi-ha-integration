@@ -20,6 +20,8 @@ from .const import (
     UPDATE_INTERVAL_REMOTES,
     UPDATE_INTERVAL_STATUS,
     UPDATE_INTERVAL_WPU_FAULTS,
+    UPDATE_INTERVAL_AUTOTEMP_ROOMS,
+    UPDATE_INTERVAL_AUTOTEMP_ROOMS_READING,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -315,6 +317,67 @@ class IthoWpuFaultsCoordinator(IthoCoordinator[dict[str, Any]]):
                 return self.data
             raise UpdateFailed(f"Heat pump faults error: {err}") from err
         return data or {}
+
+
+class IthoAutotempRoomsCoordinator(IthoCoordinator[dict[str, Any]]):
+    """Polls /api/v2/autotemp/rooms on an Autotemp (firmware 3.4.0 or newer).
+
+    The add-on reads the room configuration from the unit once and serves it from its
+    cache; the first poll asks for that read when it has not happened yet and polls
+    faster until it is done. Older firmware has no endpoint: `supported = False`.
+    """
+
+    def __init__(self, hass: HomeAssistant, api: IthoWiFiApi) -> None:
+        """Initialize the Autotemp rooms coordinator."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_autotemp_rooms",
+            update_interval=timedelta(seconds=UPDATE_INTERVAL_AUTOTEMP_ROOMS),
+        )
+        self.api = api
+        self.ota_in_progress = False
+        self.supported = True
+        self._refresh_requested = False
+
+    async def _async_fetch(self) -> dict[str, Any]:
+        """Fetch the room configuration, starting a read on the add-on when needed."""
+        if self.ota_in_progress:
+            return self.data or {}
+        try:
+            data = await self.api.get_autotemp_rooms()
+            state = data.get("state")
+            if state == "none" and not self._refresh_requested:
+                self._refresh_requested = True
+                try:
+                    await self.api.refresh_autotemp_rooms()
+                except IthoWiFiApiError as err:  # 409: a read is already running
+                    _LOGGER.debug("%s: refresh not started: %s", self.name, err)
+                state = "reading"
+        except IthoWiFiNotFoundError:
+            self.supported = False
+            self.update_interval = None
+            return {}
+        except IthoWiFiConnectionError as err:
+            raise UpdateFailed(f"Connection error: {err}") from err
+        except IthoWiFiApiError as err:
+            if self.data:
+                _LOGGER.debug("%s: %s, keeping last data", self.name, err)
+                return self.data
+            raise UpdateFailed(f"Autotemp rooms error: {err}") from err
+        self.update_interval = timedelta(
+            seconds=UPDATE_INTERVAL_AUTOTEMP_ROOMS_READING
+            if state in ("none", "reading")
+            else UPDATE_INTERVAL_AUTOTEMP_ROOMS
+        )
+        return data or {}
+
+
+def autotemp_rooms(data: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Rooms with valves from a finished read, empty while reading or unsupported."""
+    if not data or data.get("state") not in ("ok", "partial"):
+        return []
+    return [r for r in data.get("rooms") or [] if isinstance(r, dict) and r.get("letter") and r.get("n")]
 
 
 def configured_kwh_meters(data: dict[str, Any] | None) -> dict[str, dict[str, Any]]:

@@ -25,6 +25,8 @@ API_DEBUG = "/api/v2/debug"
 API_OTA = "/api/v2/ota"
 API_KWHMETERS = "/api/v2/kwhmeters"
 API_WPU_FAULTS = "/api/v2/wpu/faults"
+API_AUTOTEMP_ROOMS = "/api/v2/autotemp/rooms"
+API_AUTOTEMP_ROOMS_REFRESH = "/api/v2/autotemp/rooms/refresh"
 
 # Fan preset modes
 PRESET_LOW = "low"
@@ -57,6 +59,16 @@ COOK_DEVICE_TYPES = {"QualityFlow", "DemandFlow"}
 # Basic" also matches "AutoTemp".
 NON_FAN_DEVICE_TYPES = ("Heatpump", "AutoTemp")
 HEATPUMP_DEVICE_TYPES = ("Heatpump",)
+
+
+AUTOTEMP_DEVICE_TYPES = ("AutoTemp",)
+
+
+def is_autotemp_device(itho_devtype: str | None) -> bool:
+    """Return True if the device is an Autotemp, which has the rooms endpoint."""
+    if not itho_devtype:
+        return False
+    return any(t in itho_devtype for t in AUTOTEMP_DEVICE_TYPES)
 
 
 def is_heatpump_device(itho_devtype: str | None) -> bool:
@@ -140,3 +152,6 @@ UPDATE_INTERVAL_REMOTES = 30
 UPDATE_INTERVAL_KWHMETERS = 30
 # Heat pump faults: the add-on refreshes them from the unit itself, no I2C traffic per poll
 UPDATE_INTERVAL_WPU_FAULTS = 30
+# Autotemp room configuration: read from the add-on cache, changes only on a service visit
+UPDATE_INTERVAL_AUTOTEMP_ROOMS = 300
+UPDATE_INTERVAL_AUTOTEMP_ROOMS_READING = 15

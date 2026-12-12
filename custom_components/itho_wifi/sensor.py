@@ -43,14 +43,17 @@ from .const import (
     DIAGNOSTIC_KEYS,
     DOMAIN,
     MANUFACTURER,
+    is_fan_device,
 )
 from .coordinator import (
+    IthoAutotempRoomsCoordinator,
     IthoDeviceInfoCoordinator,
     IthoKwhMetersCoordinator,
     IthoRemotesCoordinator,
     IthoRFStatusCoordinator,
     IthoStatusCoordinator,
     IthoWpuFaultsCoordinator,
+    autotemp_rooms,
     configured_kwh_meters,
     joined_rf_source_ids,
 )
@@ -564,13 +567,12 @@ async def async_setup_entry(
                 IthoSensor(status_coord, device_coord, _description_from_key(key, value))
             )
 
-    # Always add last command sensor
-    entities.append(IthoLastCommandSensor(status_coord, device_coord))
-
-    # Add-on timer remaining (PWM2I2C timer1/2/3, cook30/60). Firmware
-    # exposes timer_remaining_ms on /api/v2/speed from 3.1.4-beta5+; on
-    # older firmware the sensor will simply stay unavailable.
-    entities.append(IthoTimerRemainingSensor(status_coord, device_coord))
+    # Last command and add-on timer remaining (PWM2I2C timer1/2/3, cook30/60):
+    # ventilation units only. Firmware exposes timer_remaining_ms on /api/v2/speed
+    # from 3.1.4-beta5+; on older firmware the sensor simply stays unavailable.
+    if is_fan_device((device_coord.data or {}).get("itho_devtype")):
+        entities.append(IthoLastCommandSensor(status_coord, device_coord))
+        entities.append(IthoTimerRemainingSensor(status_coord, device_coord))
 
     # Device info diagnostic sensors
     entities.append(IthoDeviceInfoSensor(status_coord, device_coord))
@@ -648,7 +650,180 @@ async def async_setup_entry(
     if faults_coord is not None and faults_coord.supported:
         entities.append(IthoWpuCurrentFaultSensor(faults_coord, device_coord))
 
+    # Autotemp: one sub-device per room (thermostat A to L) with the room values from
+    # the status, plus a warnings sensor on the add-on. Rooms appear once the add-on
+    # has read the configuration from the unit.
+    rooms_coord: IthoAutotempRoomsCoordinator | None = data.get("autotemp_rooms_coordinator")
+    if rooms_coord is not None and rooms_coord.supported:
+        known_rooms: set[str] = set()
+        entities.append(IthoAutotempRoomWarningsSensor(rooms_coord, device_coord))
+
+        @callback
+        def _add_room_sensors() -> None:
+            new = _build_autotemp_room_sensors(rooms_coord, status_coord, device_coord, known_rooms)
+            if new:
+                async_add_entities(new)
+
+        entry.async_on_unload(rooms_coord.async_add_listener(_add_room_sensors))
+        entities.extend(_build_autotemp_room_sensors(rooms_coord, status_coord, device_coord, known_rooms))
+
     async_add_entities(entities)
+
+
+# Status keys per room, "{n}" is the room number: (suffix, name, unit, device class, state class, icon)
+_AUTOTEMP_ROOM_SENSORS: tuple[tuple[str, str, str, str | None, SensorDeviceClass | None, SensorStateClass | None, str | None], ...] = (
+    ("Room {n} temp", "temperature", "Temperature", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, SensorStateClass.MEASUREMENT, None),
+    ("Room {n} setp", "setpoint", "Setpoint", UnitOfTemperature.CELSIUS, SensorDeviceClass.TEMPERATURE, SensorStateClass.MEASUREMENT, "mdi:thermostat"),
+    ("Room {n} power % (%)", "power", "Heating power", PERCENTAGE, None, SensorStateClass.MEASUREMENT, "mdi:radiator"),
+)
+
+
+def _build_autotemp_room_sensors(
+    rooms_coord: IthoAutotempRoomsCoordinator,
+    status_coord: IthoStatusCoordinator,
+    device_coord: IthoDeviceInfoCoordinator,
+    known: set[str],
+) -> list[SensorEntity]:
+    """Create the sensors of every room the Autotemp has valves for."""
+    out: list[SensorEntity] = []
+    for room in autotemp_rooms(rooms_coord.data):
+        letter = str(room["letter"])
+        if letter in known:
+            continue
+        known.add(letter)
+        for key, suffix, name, unit, device_class, state_class, icon in _AUTOTEMP_ROOM_SENSORS:
+            out.append(
+                IthoAutotempRoomSensor(
+                    status_coord, rooms_coord, device_coord, letter, int(room["n"]),
+                    key.format(n=room["n"]), suffix, name, unit, device_class, state_class, icon,
+                )
+            )
+    return out
+
+
+def _room_valves(room: dict[str, Any]) -> list[str]:
+    """Valves of a room as "distributor 1 valve 2" texts."""
+    return [
+        f"distributor {v.get('distributor')} valve {v.get('valve')}"
+        for v in room.get("valves") or []
+        if isinstance(v, dict)
+    ]
+
+
+class IthoAutotempRoomSensor(CoordinatorEntity[IthoStatusCoordinator], SensorEntity):
+    """One value of an Autotemp room, exposed on the room's own device."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: IthoStatusCoordinator,
+        rooms_coordinator: IthoAutotempRoomsCoordinator,
+        device_info_coordinator: IthoDeviceInfoCoordinator,
+        letter: str,
+        number: int,
+        status_key: str,
+        suffix: str,
+        name: str,
+        unit: str | None,
+        device_class: SensorDeviceClass | None,
+        state_class: SensorStateClass | None,
+        icon: str | None,
+    ) -> None:
+        super().__init__(coordinator)
+        self._rooms_coordinator = rooms_coordinator
+        self._device_info_coordinator = device_info_coordinator
+        self._letter = letter
+        self._number = number
+        self._status_key = status_key
+        hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
+        self._device_uid = f"{hwid}_autotemp_room_{letter}"
+        self._attr_unique_id = f"{self._device_uid}_{suffix}"
+        self._attr_name = name
+        self._attr_native_unit_of_measurement = unit
+        if device_class is not None:
+            self._attr_device_class = device_class
+        if state_class is not None:
+            self._attr_state_class = state_class
+        if icon is not None:
+            self._attr_icon = icon
+
+    def _room(self) -> dict[str, Any]:
+        for r in autotemp_rooms(self._rooms_coordinator.data):
+            if str(r.get("letter")) == self._letter:
+                return r
+        return {}
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """One device per room, named after the thermostat letter."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._device_uid)},
+            name=f"Room {self._letter}",
+            manufacturer=MANUFACTURER,
+            model=f"Autotemp room {self._letter} (thermostat {self._number})",
+            **via_addon(self._device_info_coordinator),
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        """The room value from the Autotemp status."""
+        value = ((self.coordinator.data or {}).get("status") or {}).get(self._status_key)
+        if value is None or value == "not available":
+            return None
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Room number and the valves the Autotemp drives for this room."""
+        return {"room_number": self._number, "valves": _room_valves(self._room())}
+
+
+class IthoAutotempRoomWarningsSensor(CoordinatorEntity[IthoAutotempRoomsCoordinator], SensorEntity):
+    """Number of warnings about the Autotemp room configuration, texts as attribute."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Room configuration warnings"
+    _attr_icon = "mdi:home-alert-outline"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(
+        self,
+        coordinator: IthoAutotempRoomsCoordinator,
+        device_info_coordinator: IthoDeviceInfoCoordinator,
+    ) -> None:
+        super().__init__(coordinator)
+        self._device_info_coordinator = device_info_coordinator
+        hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
+        self._attr_unique_id = f"{hwid}_autotemp_room_warnings"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Same device as the other entities of the add-on."""
+        return addon_device_info(self._device_info_coordinator.data, self.coordinator.api._host)
+
+    @property
+    def native_value(self) -> int | None:
+        """Warning count, None until the configuration has been read."""
+        data = self.coordinator.data or {}
+        if data.get("state") not in ("ok", "partial"):
+            return None
+        return len(data.get("warnings") or [])
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Warning texts, read state and the rooms with their valves."""
+        data = self.coordinator.data or {}
+        return {
+            "state": data.get("state"),
+            "warnings": data.get("warnings") or [],
+            "rooms": {str(r["letter"]): _room_valves(r) for r in autotemp_rooms(data)},
+            "stale": data.get("stale"),
+        }
 
 
 class IthoWpuCurrentFaultSensor(CoordinatorEntity[IthoWpuFaultsCoordinator], SensorEntity):

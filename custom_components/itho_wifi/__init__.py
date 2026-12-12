@@ -10,13 +10,43 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import IthoWiFiApi
 from .entity import addon_device_info
 from .repairs import async_check_spider_issues
-from .const import CONF_RF_SOURCE, CONF_RF_SOURCE_ID, DOMAIN, is_heatpump_device
+from .const import (
+    CONF_RF_SOURCE,
+    CONF_RF_SOURCE_ID,
+    COOK_PRESETS,
+    DOMAIN,
+    TIMER_PRESETS,
+    is_autotemp_device,
+    is_fan_device,
+    is_heatpump_device,
+)
+
+# Unique id suffixes of the entities on the add-on's device that only one device type gets.
+HEATPUMP_ONLY_SUFFIXES = ("wpu_fault", "wpu_current_fault")
+AUTOTEMP_ONLY_SUFFIXES = ("autotemp_room_warnings",)
+FAN_ONLY_SUFFIXES = (
+    "fan",
+    "fan_demand",
+    "timer_duration",
+    "start_timer",
+    "last_command",
+    "timer_remaining",
+    "low",
+    "medium",
+    "high",
+    "auto",
+    "autonight",
+    *TIMER_PRESETS,
+    *COOK_PRESETS,
+)
 from .coordinator import (
+    IthoAutotempRoomsCoordinator,
     IthoDeviceInfoCoordinator,
     IthoKwhMetersCoordinator,
     IthoRemotesCoordinator,
@@ -58,6 +88,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         config_entry_id=entry.entry_id, **addon_device_info(device_coordinator.data, host)
     )
     device_coordinator.main_device_id = main_device.id
+
+    # Entities of another device type (the add-on moved, or the type was unknown at the
+    # first setup) are removed instead of lingering as unavailable.
+    devtype = device_coordinator.data.get("itho_devtype")
+    stale: list[str] = []
+    if not is_fan_device(devtype):
+        stale += FAN_ONLY_SUFFIXES
+    if not is_heatpump_device(devtype):
+        stale += HEATPUMP_ONLY_SUFFIXES
+    if not is_autotemp_device(devtype):
+        stale += AUTOTEMP_ONLY_SUFFIXES
+    _remove_stale_entities(hass, entry, device_coordinator.data.get("add-on_hwid", "itho"), stale)
 
     rf_standalone = (
         device_coordinator.data.get("itho_rf_standalone", 0) == 1
@@ -129,6 +171,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Initial heat pump faults fetch failed: %s", err)
 
+    # Autotemp room configuration (firmware 3.4.0 or newer): one sub-device per room.
+    rooms_coordinator: IthoAutotempRoomsCoordinator | None = None
+    if is_autotemp_device(devtype):
+        rooms_coordinator = IthoAutotempRoomsCoordinator(hass, api)
+        try:
+            await rooms_coordinator.async_refresh()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Initial Autotemp rooms fetch failed: %s", err)
+
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = {
         "api": api,
@@ -140,6 +191,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     }
     if wpu_faults_coordinator is not None:
         hass.data[DOMAIN][entry.entry_id]["wpu_faults_coordinator"] = wpu_faults_coordinator
+    if rooms_coordinator is not None:
+        hass.data[DOMAIN][entry.entry_id]["autotemp_rooms_coordinator"] = rooms_coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
@@ -155,6 +208,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
 
     return True
+
+
+def _remove_stale_entities(
+    hass: HomeAssistant, entry: ConfigEntry, hwid: str, suffixes: list[str]
+) -> None:
+    """Drop registry entries whose unique id is hwid plus one of the suffixes."""
+    if not suffixes:
+        return
+    registry = er.async_get(hass)
+    stale = {f"{hwid}_{suffix}" for suffix in suffixes}
+    for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if reg_entry.unique_id in stale:
+            _LOGGER.debug("Removing %s: not for this device type", reg_entry.entity_id)
+            registry.async_remove(reg_entry.entity_id)
 
 
 async def _async_update_listener(

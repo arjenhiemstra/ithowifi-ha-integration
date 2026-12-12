@@ -28,6 +28,8 @@ from .const import (
     API_VREMOTE,
     API_VREMOTES,
     API_WPU_FAULTS,
+    API_AUTOTEMP_ROOMS,
+    API_AUTOTEMP_ROOMS_REFRESH,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -194,6 +196,19 @@ class IthoWiFiApi:
         meters are keyed by their RF id as hex bytes ("77,FC,4D").
         """
         return await self._request("GET", API_KWHMETERS)
+
+    async def get_autotemp_rooms(self) -> dict[str, Any]:
+        """Get the Autotemp room configuration from the add-on cache (firmware 3.4.0 or newer).
+
+        Returns {"state": "none"|"reading"|"ok"|"partial"|"unsupported"|"error",
+        "rooms": [{letter, n, valves: [{distributor, valve}]}], "distributors": [...],
+        "warnings": [text], "list_version", "stale", "age"}.
+        """
+        return await self._request("GET", API_AUTOTEMP_ROOMS)
+
+    async def refresh_autotemp_rooms(self) -> dict[str, Any]:
+        """Ask the add-on to read the room configuration from the Autotemp again."""
+        return await self._request("POST", API_AUTOTEMP_ROOMS_REFRESH)
 
     async def get_wpu_faults(self) -> dict[str, Any]:
         """Get the heat pump faults (firmware 3.4.0 or newer, heat pump only).
