@@ -29,7 +29,8 @@ from .const import (
 
 # Unique id suffixes of the entities on the add-on's device that only one device type gets.
 HEATPUMP_ONLY_SUFFIXES = ("wpu_fault", "wpu_current_fault")
-AUTOTEMP_ONLY_SUFFIXES = ("autotemp_room_warnings",)
+# A trailing "*" matches every unique id with that prefix (the room sub-devices).
+AUTOTEMP_ONLY_SUFFIXES = ("autotemp_room_warnings", "autotemp_room_*")
 FAN_ONLY_SUFFIXES = (
     "fan",
     "fan_demand",
@@ -99,7 +100,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         stale += HEATPUMP_ONLY_SUFFIXES
     if not is_autotemp_device(devtype):
         stale += AUTOTEMP_ONLY_SUFFIXES
-    _remove_stale_entities(hass, entry, device_coordinator.data.get("add-on_hwid", "itho"), stale)
+    _remove_stale_entities(
+        hass, entry, device_coordinator.data.get("add-on_hwid", "itho"), stale, main_device.id
+    )
 
     rf_standalone = (
         device_coordinator.data.get("itho_rf_standalone", 0) == 1
@@ -211,17 +214,31 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 def _remove_stale_entities(
-    hass: HomeAssistant, entry: ConfigEntry, hwid: str, suffixes: list[str]
+    hass: HomeAssistant, entry: ConfigEntry, hwid: str, suffixes: list[str], keep_device_id: str
 ) -> None:
-    """Drop registry entries whose unique id is hwid plus one of the suffixes."""
+    """Drop registry entries whose unique id is hwid plus one of the suffixes.
+
+    Sub-devices (a trailing "*" suffix) that end up without entities are dropped too.
+    """
     if not suffixes:
         return
     registry = er.async_get(hass)
-    stale = {f"{hwid}_{suffix}" for suffix in suffixes}
+    exact = {f"{hwid}_{s}" for s in suffixes if not s.endswith("*")}
+    prefixes = tuple(f"{hwid}_{s[:-1]}" for s in suffixes if s.endswith("*"))
+    devices: set[str] = set()
     for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if reg_entry.unique_id in stale:
+        uid = reg_entry.unique_id or ""
+        if uid in exact or (prefixes and uid.startswith(prefixes)):
             _LOGGER.debug("Removing %s: not for this device type", reg_entry.entity_id)
+            if reg_entry.device_id:
+                devices.add(reg_entry.device_id)
             registry.async_remove(reg_entry.entity_id)
+    dev_reg = dr.async_get(hass)
+    for device_id in devices:
+        if device_id != keep_device_id and not er.async_entries_for_device(
+            registry, device_id, include_disabled_entities=True
+        ):
+            dev_reg.async_remove_device(device_id)
 
 
 async def _async_update_listener(
