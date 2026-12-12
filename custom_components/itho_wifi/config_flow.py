@@ -40,7 +40,9 @@ from .const import (
     DIAGNOSTIC_KEYS,
     DOMAIN,
     is_demandflow_device,
+    is_heatpump_device,
 )
+from . import wpu
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -427,10 +429,16 @@ class IthoWiFiConfigFlow(ConfigFlow, domain=DOMAIN):
             for k in self._available_diagnostics
         ]
 
+        # A heat pump reports well over a hundred values: preselect the ones of the
+        # system overview (landing page and card), the rest stays available.
+        default_sensors = self._available_sensors
+        if is_heatpump_device(self._deviceinfo.get("itho_devtype")):
+            default_sensors = wpu.default_sensor_keys(self._available_sensors)
+
         schema_dict: dict[Any, Any] = {}
         if sensor_opts:
             schema_dict[
-                vol.Optional(CONF_SENSORS, default=self._available_sensors)
+                vol.Optional(CONF_SENSORS, default=default_sensors)
             ] = SelectSelector(
                 SelectSelectorConfig(
                     options=sensor_opts,

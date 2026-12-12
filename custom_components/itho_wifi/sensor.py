@@ -32,6 +32,7 @@ try:
 except AttributeError:
     _MWH = "MWh"
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -556,6 +557,16 @@ async def async_setup_entry(
 
     # Use current status data for value-type inference on unknown keys
     current_status = (status_coord.data or {}).get("status", {}) if status_coord.data else {}
+
+    # Status sensors deselected in the options are removed instead of lingering as unavailable
+    hwid = (device_coord.data or {}).get("add-on_hwid", "itho")
+    registry = er.async_get(hass)
+    for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        uid = reg_entry.unique_id or ""
+        if reg_entry.domain == "sensor" and uid.startswith(f"{hwid}_"):
+            key = uid[len(hwid) + 1 :]
+            if key in current_status and key not in selected_keys:
+                registry.async_remove(reg_entry.entity_id)
 
     # Create sensors only for selected keys
     for key in selected_keys:

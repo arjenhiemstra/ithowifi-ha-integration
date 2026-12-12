@@ -19,7 +19,7 @@ Home Assistant integration for the [IthoWiFi add-on](https://github.com/arjenhie
 - **Timer with a free duration** (firmware 3.4.0 or newer): a **Timer duration** number and a **Start timer** button on the device, and the `itho_wifi.set_timer` action for automations, 1 to 255 minutes on any fan entity
 - **Fan demand slider** for direct speed control (not on a DemandFlow: its remote has no demand, medium or auto, so those controls are left out)
 - **Reboot button**
-- **Sensor selection** during setup — choose which sensors and diagnostics to include
+- **Sensor selection** during setup — choose which sensors and diagnostics to include; a heat pump preselects the values of the system overview, the rest stays available
 - **Options flow** to change sensor selection after setup
 
 ## Heat pump card

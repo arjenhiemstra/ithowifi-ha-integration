@@ -13,14 +13,49 @@ from typing import Any
 
 # Concept -> candidate status keys, kept in step with html_wpudash.html in the firmware.
 WPD: dict[str, list[str]] = {
-    "status5g": ["Status", "HP state"],
+    "outside": ["Outside temp (°C)"],
+    "room": ["Room temp (°C)"],
+    "roomSet": ["Requested room temp (°C)"],
+    "chSup": ["CV supply temp (°C)", "HP supply temperature (°C)"],
+    "chRet": ["CV return temp (°C)", "HP return temperature (°C)"],
+    "chFlow": ["Flow sensor (lt_hr)"],
+    "chPress": ["CV pressure (Bar)"],
+    "chPump": ["Cv pump (%)", "Pump speed"],
+    "srcIn": ["Temp from source (°C)"],
+    "srcOut": ["Temp to source (°C)"],
+    "srcPump": ["Well pump (%)"],
+    "dhwTop": ["Boiler temp up (°C)"],
+    "dhwBot": ["Boiler temp down (°C)"],
+    "dhwPump": ["Boiler pump (%)"],
+    "demand": ["Heat demand total (%)", "Heat demand thermost. (%)"],
     "compSpeed": ["Compressor speed (Hz)"],
     "compOn": ["Compressor"],
-    "element": ["Element"],
+    "fan": ["Fan speed (rpm)"],
+    "zoneReq": ["Request OT zone 1"],
+    "superheat": ["Super heating (°C)"],
+    "exv": ["EXV expansion valve position (steps)", "Expansion valve position (steps)", "Expansion valve (pls)"],
+    "mixTemp": ["HP mix temperature (°C)"],
+    "hxWater": ["Water side heat exchanger temperature (°C)"],
+    "hxAir": ["Air side heat exchanger temperature (°C)"],
+    "airTemp": ["Measured air mix temperature (°C)"],
     "hpMode": ["HP mode"],
-    "chPump": ["Cv pump (%)", "Pump speed"],
-    "srcPump": ["Well pump (%)"],
-    "dhwPump": ["Boiler pump (%)"],
+    "compCur": ["Compressor current (A)"],
+    "evap": ["Evaporator temp (°C)", "Calculated evaporation temp CV (°C)"],
+    "suction": ["Suction gas temp (°C)", "Suction temperature (°C)"],
+    "cond": ["Calculated CV condensation temp (°C)"],
+    "discharge": ["Compressed gas temp (°C)", "Discharge temperature (°C)"],
+    "element": ["Element"],
+    "status5g": ["Status", "HP state"],
+    "eCh": ["E-consumption heating (kWh)", "E-consumption during heating (kWh)"],
+    "eDhw": ["E-consumption DHW (kWh)", "E-consumption during DHW (kWh)"],
+    "eCool": ["E-consumption cooling (kWh)", "E-consumption during cooling (kWh)"],
+    "eStandby": ["E-consumption stand-by (kWh)", "E-consumption during stand-by (kWh)"],
+    "eSrcOut": ["Energy out of source (MWh)"],
+    "eSrcIn": ["Energy returned to source (MWh)"],
+    "hComp": ["Compressor on (h)"],
+    "nComp": ["Compressor starts"],
+    "hCh": ["CH mode (h)"],
+    "hDhw": ["DHW mode (h)"],
 }
 
 STATUS5G = ["Init", "Off", "Heating", "Hot water", "Cooling", "Venting"]
@@ -88,3 +123,10 @@ def element_on(status: dict[str, Any]) -> bool | None:
     """Electric element on, None when the unit does not report it."""
     on = num(pick(status, "element"))
     return None if on is None else on > 0
+
+
+def default_sensor_keys(available: list[str]) -> list[str]:
+    """Status keys a heat pump gets as sensors by default: what the landing page and the card show."""
+    wanted = {k for keys in WPD.values() for k in keys}
+    wanted |= {slug(k) for k in wanted}
+    return [k for k in available if k in wanted]

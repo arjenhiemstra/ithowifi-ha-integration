@@ -5,5 +5,8 @@
 
 ## Changes
 
+- **Heat pump sensor default.** A heat pump reports well over a hundred values. At setup only the ones of the system overview (the landing page and the card) are preselected now, about 25; all others stay available in the sensor list and in the options. Existing entries keep their selection.
+- A status sensor deselected in the options is removed instead of staying behind as unavailable.
+
 - Status sensors carry the add-on's status key as the `itho_key` attribute, which is how the card finds the values of a device.
 - Entities a previous device type left behind on the room devices of an Autotemp are removed too.
