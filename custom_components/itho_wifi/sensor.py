@@ -44,7 +44,9 @@ from .const import (
     DOMAIN,
     MANUFACTURER,
     is_fan_device,
+    is_heatpump_device,
 )
+from . import wpu
 from .coordinator import (
     IthoAutotempRoomsCoordinator,
     IthoDeviceInfoCoordinator,
@@ -645,7 +647,9 @@ async def async_setup_entry(
         entry.async_on_unload(kwh_coord.async_add_listener(_add_kwh_sensors))
         entities.extend(_build_kwh_sensors(kwh_coord, device_coord, known_kwh))
 
-    # Heat pump: the texts of the active faults (firmware 3.4.0 or newer).
+    # Heat pump: the mode as text and the texts of the active faults (firmware 3.4.0 or newer).
+    if is_heatpump_device((device_coord.data or {}).get("itho_devtype")):
+        entities.append(IthoWpuModeSensor(status_coord, device_coord))
     faults_coord: IthoWpuFaultsCoordinator | None = data.get("wpu_faults_coordinator")
     if faults_coord is not None and faults_coord.supported:
         entities.append(IthoWpuCurrentFaultSensor(faults_coord, device_coord))
@@ -826,12 +830,40 @@ class IthoAutotempRoomWarningsSensor(CoordinatorEntity[IthoAutotempRoomsCoordina
         }
 
 
+class IthoWpuModeSensor(IthoEntity, SensorEntity):
+    """Heat pump mode as text (Heating, Hot water, Cooling, ...), decoded like the add-on's landing page."""
+
+    _attr_name = "Mode"
+    _attr_icon = "mdi:heat-pump-outline"
+    _attr_extra_state_attributes = {"itho_key": "mode"}
+
+    def __init__(
+        self,
+        coordinator: IthoStatusCoordinator,
+        device_info_coordinator: IthoDeviceInfoCoordinator,
+    ) -> None:
+        super().__init__(coordinator, device_info_coordinator)
+        hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
+        self._attr_unique_id = f"{hwid}_wpu_mode"
+
+    @property
+    def native_value(self) -> str | None:
+        """Mode text, None when the unit does not report a status."""
+        return wpu.mode((self.coordinator.data or {}).get("status") or {})[0]
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Raw status code next to the text."""
+        return {"itho_key": "mode", "status_code": wpu.mode((self.coordinator.data or {}).get("status") or {})[1]}
+
+
 class IthoWpuCurrentFaultSensor(CoordinatorEntity[IthoWpuFaultsCoordinator], SensorEntity):
     """Texts of the active heat pump faults, "no fault" when there is none."""
 
     _attr_has_entity_name = True
     _attr_name = "Current fault"
     _attr_icon = "mdi:alert-circle-outline"
+    _attr_extra_state_attributes = {"itho_key": "wpu_current_fault"}
 
     def __init__(
         self,
@@ -859,7 +891,7 @@ class IthoWpuCurrentFaultSensor(CoordinatorEntity[IthoWpuFaultsCoordinator], Sen
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Active and reported faults with code and text."""
-        return wpu_fault_attributes(self.coordinator.data)
+        return {"itho_key": "wpu_current_fault", **wpu_fault_attributes(self.coordinator.data)}
 
 
 class IthoSensor(IthoEntity, SensorEntity):
@@ -877,6 +909,8 @@ class IthoSensor(IthoEntity, SensorEntity):
         info = device_info_coordinator.data or {}
         hw_id = info.get("add-on_hwid", "itho")
         self._attr_unique_id = f"{hw_id}_{description.key}"
+        # The status key, so a card can find the values of a device without knowing names
+        self._attr_extra_state_attributes = {"itho_key": description.key}
 
     @property
     def native_value(self) -> Any | None:

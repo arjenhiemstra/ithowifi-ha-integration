@@ -11,6 +11,8 @@ Home Assistant integration for the [IthoWiFi add-on](https://github.com/arjenhie
 - **Itho Spider thermostats** as climate entities (room temperature, setpoint, heating on/off). Discover the Spider on the add-on's RF devices page first (firmware 3.3.0 or newer); Home Assistant then offers it under **Settings** > **Repairs**, or select it in the options flow
 - **RF kWh meters** (Itho/Klimaatgarant, add-on with RF module, firmware 3.4.0 or newer): every meter configured on the add-on's kWh meters page becomes its own sub-device with an energy sensor per counter (total increasing, usable in the Energy dashboard) and a last-reply time
 - **Autotemp rooms** (firmware 3.4.0 or newer): every room the Autotemp has valves for becomes its own sub-device with temperature, setpoint and heating power, the valves as attributes, plus a **Room configuration warnings** diagnostic sensor on the add-on with the texts
+- **Heat pump overview card** (WPU and air to water): the integration ships the Lovelace card `custom:itho-heatpump-card`, the same system overview as the add-on's landing page (source, heat pump, house and hot water tank with live values, mode and fault badges, refrigerant and energy tiles), drawn from the entities of the device. Add it from the card picker ("Itho heat pump") or in YAML, see [Heat pump card](#heat-pump-card)
+- **Heat pump mode, compressor and element**: a **Mode** sensor (Heating, Hot water, Cooling, ...) and **Compressor** and **Electric element** binary sensors, derived from the status like the landing page does
 - **Heat pump faults** (WPU, firmware 3.4.0 or newer): a **Fault** problem binary sensor and a **Current fault** text sensor with the decoded fault texts; the active and reported fault lists (code and text) are attributes of both
 - **Diagnostic sensors** for error codes, operation hours, startup counter, and more
 - **Timer buttons** for timer1, timer2, timer3 (cook30/cook60 for DemandFlow/QualityFlow devices)
@@ -19,6 +21,19 @@ Home Assistant integration for the [IthoWiFi add-on](https://github.com/arjenhie
 - **Reboot button**
 - **Sensor selection** during setup — choose which sensors and diagnostics to include
 - **Options flow** to change sensor selection after setup
+
+## Heat pump card
+
+The card is loaded by the integration itself, nothing to install. In the dashboard editor pick **Itho heat pump** from the card list, or add it in YAML:
+
+```yaml
+type: custom:itho-heatpump-card
+device_id: <device id of the add-on>   # optional, the first heat pump is used otherwise
+title: Heat pump                        # optional
+tiles: true                             # optional, hide the refrigerant and energy tiles with false
+```
+
+The card reads the status sensors of the device, so keep them selected in the integration options (they are selected by default). Values the unit does not report are left out, the same way as on the add-on's landing page.
 
 ## Requirements
 

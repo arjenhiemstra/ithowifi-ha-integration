@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 import aiohttp
 
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
@@ -70,8 +73,35 @@ PLATFORMS: list[Platform] = [
 ]
 
 
+FRONTEND_URL = "/itho_wifi_frontend"
+FRONTEND_FILES = ("itho-heatpump-card.js",)
+
+
+async def _async_register_frontend(hass: HomeAssistant) -> None:
+    """Serve the integration's Lovelace cards and load them in the frontend, once per start."""
+    if hass.data.get(f"{DOMAIN}_frontend"):
+        return
+    hass.data[f"{DOMAIN}_frontend"] = True
+    folder = Path(__file__).parent / "frontend"
+    await hass.http.async_register_static_paths(
+        [StaticPathConfig(FRONTEND_URL, str(folder), cache_headers=False)]
+    )
+    version = await _async_version(hass)
+    for name in FRONTEND_FILES:
+        add_extra_js_url(hass, f"{FRONTEND_URL}/{name}?v={version}")
+
+
+async def _async_version(hass: HomeAssistant) -> str:
+    """Integration version from the manifest, for cache busting of the frontend files."""
+    from homeassistant.loader import async_get_integration
+
+    integration = await async_get_integration(hass, DOMAIN)
+    return str(integration.version or "0")
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up IthoWiFi from a config entry."""
+    await _async_register_frontend(hass)
     host = entry.data[CONF_HOST]
     username = entry.data.get(CONF_USERNAME)
     password = entry.data.get(CONF_PASSWORD)
