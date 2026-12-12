@@ -72,7 +72,8 @@
           "rf_source": "RF-bron",
           "remote_fans": "RF- en Virtuele-afstandsbedieningen",
           "remote_sensors": "Afstandsbedieningen als sensor aanbieden",
-          "thermostats": "Itho Spider-thermostaten"
+          "thermostats": "Itho Spider-thermostaten",
+          "wpu_controls": "Warmtepomp bediening (experimenteel): buitentemperatuur, laag tarief, verwarmen en koelen blokkeren"
         }
       }
     }

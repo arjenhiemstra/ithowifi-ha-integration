@@ -25,6 +25,8 @@ API_DEBUG = "/api/v2/debug"
 API_OTA = "/api/v2/ota"
 API_KWHMETERS = "/api/v2/kwhmeters"
 API_WPU_FAULTS = "/api/v2/wpu/faults"
+API_WPU_OUTSIDE_TEMP = "/api/v2/wpu/outside_temp"
+API_WPU_MANUAL_CONTROL = "/api/v2/wpu/manual_control"
 API_AUTOTEMP_ROOMS = "/api/v2/autotemp/rooms"
 API_AUTOTEMP_ROOMS_REFRESH = "/api/v2/autotemp/rooms/refresh"
 
@@ -101,6 +103,8 @@ CONF_REMOTE_SENSORS = "remote_sensors"
 # Itho Spider thermostats exposed as climate entities, keyed by the Spider's
 # RF id as 6 hex chars (e.g. "54D3FA") so the entity survives slot changes.
 CONF_THERMOSTATS = "thermostats"
+# Heat pump controls (outside temperature, manual operation switches): experimental, off by default
+CONF_WPU_CONTROLS = "wpu_controls"
 
 
 def remote_rf_uid(remote: dict) -> str:

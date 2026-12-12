@@ -72,14 +72,15 @@
     "step": {
       "init": {
         "title": "Configure IthoWiFi",
-        "description": "Select which sensors and diagnostic items to include, which RF or virtual remotes to expose as individual fan entities, and which remotes to expose as sensors. Itho Spider thermostats the add-on knows about can be added as climate entities.",
+        "description": "Select which sensors and diagnostic items to include, and which RF or virtual remotes to expose as individual fan entities. Itho Spider thermostats the add-on knows about can be added as climate entities. The heat pump controls write to the unit: the thermostat shows a fault while manual operation is active and the unit ends it after its \"Max manual operation time\" setting; the outside temperature needs the settings API enabled on the add-on.",
         "data": {
           "sensors": "Sensors",
           "diagnostics": "Diagnostic items",
           "rf_source": "RF source",
           "remote_fans": "RF and Virtual Remote devices",
           "remote_sensors": "Remotes to expose as sensors",
-          "thermostats": "Itho Spider thermostats"
+          "thermostats": "Itho Spider thermostats",
+          "wpu_controls": "Heat pump controls (experimental): outside temperature, low tariff, block heating and cooling"
         }
       }
     }

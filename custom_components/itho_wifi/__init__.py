@@ -22,6 +22,7 @@ from .repairs import async_check_spider_issues
 from .const import (
     CONF_RF_SOURCE,
     CONF_RF_SOURCE_ID,
+    CONF_WPU_CONTROLS,
     COOK_PRESETS,
     DOMAIN,
     TIMER_PRESETS,
@@ -31,7 +32,9 @@ from .const import (
 )
 
 # Unique id suffixes of the entities on the add-on's device that only one device type gets.
-HEATPUMP_ONLY_SUFFIXES = ("wpu_fault", "wpu_current_fault")
+HEATPUMP_ONLY_SUFFIXES = ("wpu_fault", "wpu_current_fault", "wpu_mode", "wpu_compressor", "wpu_element")
+# The experimental heat pump controls, removed when the option is off
+WPU_CONTROL_SUFFIXES = ("wpu_outside_temp", "wpu_low_tariff", "wpu_block_heating", "wpu_block_cooling")
 # A trailing "*" matches every unique id with that prefix (the room sub-devices).
 AUTOTEMP_ONLY_SUFFIXES = ("autotemp_room_warnings", "autotemp_room_*")
 FAN_ONLY_SUFFIXES = (
@@ -69,6 +72,7 @@ PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.BUTTON,
     Platform.NUMBER,
+    Platform.SWITCH,
     Platform.UPDATE,
 ]
 
@@ -130,6 +134,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         stale += HEATPUMP_ONLY_SUFFIXES
     if not is_autotemp_device(devtype):
         stale += AUTOTEMP_ONLY_SUFFIXES
+    if not is_heatpump_device(devtype) or not entry.options.get(CONF_WPU_CONTROLS, False):
+        stale += WPU_CONTROL_SUFFIXES
     _remove_stale_entities(
         hass, entry, device_coordinator.data.get("add-on_hwid", "itho"), stale, main_device.id
     )

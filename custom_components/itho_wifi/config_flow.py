@@ -31,6 +31,7 @@ from .const import (
     CONF_REMOTE_FANS,
     CONF_REMOTE_SENSORS,
     CONF_THERMOSTATS,
+    CONF_WPU_CONTROLS,
     format_rf_uid,
     is_spider_thermostat,
     remote_rf_uid,
@@ -730,12 +731,14 @@ class IthoWiFiOptionsFlow(OptionsFlow):
         thermostat_opts: list[SelectOptionDict] = []
         demandflow_default_remote_fans: list[str] = []
         is_df = False
+        is_hp = False
 
         try:
             session = async_get_clientsession(self.hass)
             api = IthoWiFiApi(host, session, username, password)
             deviceinfo = await api.get_deviceinfo()
             is_df = is_demandflow_device(deviceinfo.get("itho_devtype"))
+            is_hp = is_heatpump_device(deviceinfo.get("itho_devtype"))
             rf_standalone = (
                 deviceinfo.get("itho_rf_standalone", 0) == 1
                 or deviceinfo.get("itho_devtype") in ("Unknown", "Unkown device type", "Generic Itho device")
@@ -903,6 +906,14 @@ class IthoWiFiOptionsFlow(OptionsFlow):
                     mode=SelectSelectorMode.LIST,
                 )
             )
+
+        if is_hp:
+            schema_dict[
+                vol.Optional(
+                    CONF_WPU_CONTROLS,
+                    default=bool(self._config_entry.options.get(CONF_WPU_CONTROLS, False)),
+                )
+            ] = bool
 
         return self.async_show_form(
             step_id="init",

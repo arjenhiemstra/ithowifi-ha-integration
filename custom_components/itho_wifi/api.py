@@ -28,6 +28,8 @@ from .const import (
     API_VREMOTE,
     API_VREMOTES,
     API_WPU_FAULTS,
+    API_WPU_MANUAL_CONTROL,
+    API_WPU_OUTSIDE_TEMP,
     API_AUTOTEMP_ROOMS,
     API_AUTOTEMP_ROOMS_REFRESH,
 )
@@ -209,6 +211,20 @@ class IthoWiFiApi:
     async def refresh_autotemp_rooms(self) -> dict[str, Any]:
         """Ask the add-on to read the room configuration from the Autotemp again."""
         return await self._request("POST", API_AUTOTEMP_ROOMS_REFRESH)
+
+    async def set_wpu_outside_temp(self, temp: float) -> dict[str, Any]:
+        """Send the outside temperature to a heat pump (needs the settings API enabled on the add-on)."""
+        return await self._request("POST", API_WPU_OUTSIDE_TEMP, json_data={"temp": temp})
+
+    async def set_wpu_manual_control(
+        self, index: int, value: int, checked: int, datatype: int = 0
+    ) -> dict[str, Any]:
+        """Heat pump manual operation (4030): index per the add-on wiki, checked 1 = override active."""
+        return await self._request(
+            "POST",
+            API_WPU_MANUAL_CONTROL,
+            json_data={"index": index, "datatype": datatype, "value": value, "checked": checked},
+        )
 
     async def get_wpu_faults(self) -> dict[str, Any]:
         """Get the heat pump faults (firmware 3.4.0 or newer, heat pump only).

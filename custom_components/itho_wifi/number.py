@@ -5,14 +5,16 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from homeassistant.components.number import NumberEntity, NumberMode, RestoreNumber
+from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode, RestoreNumber
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, is_demandflow_device, is_fan_device
+from .api import IthoWiFiApiError, IthoWiFiConnectionError
+from .const import CONF_WPU_CONTROLS, DOMAIN, is_demandflow_device, is_fan_device, is_heatpump_device
 from .coordinator import IthoDeviceInfoCoordinator, IthoStatusCoordinator
 from .entity import IthoEntity
 
@@ -30,6 +32,8 @@ async def async_setup_entry(
     device_coord: IthoDeviceInfoCoordinator = data["device_coordinator"]
 
     devtype = (device_coord.data or {}).get("itho_devtype")
+    if is_heatpump_device(devtype) and entry.options.get(CONF_WPU_CONTROLS, False):
+        async_add_entities([IthoWpuOutsideTempNumber(status_coord, device_coord)])
     if not is_fan_device(devtype) or is_demandflow_device(devtype):
         # Heatpump / AutoTemp / DemandFlow devices have no fan demand. Drop the
         # entity an older version created on a DemandFlow.
@@ -151,3 +155,47 @@ class IthoFanDemandNumber(IthoEntity, NumberEntity):
             speed = math.ceil(value * 2.55)
             await self.coordinator.api.set_speed(speed)
         await self.coordinator.async_request_refresh()
+
+
+class IthoWpuOutsideTempNumber(IthoEntity, RestoreNumber):
+    """Outside temperature sent to the heat pump (CE30), for units without an outdoor sensor.
+
+    Experimental. The add-on's settings API must be enabled. The value shown is the last one
+    sent from Home Assistant; the unit's own reading is the "Outside temp" sensor.
+    """
+
+    _attr_name = "Outside temperature"
+    _attr_icon = "mdi:thermometer-lines"
+    _attr_native_min_value = -30.0
+    _attr_native_max_value = 50.0
+    _attr_native_step = 0.5
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
+    _attr_mode = NumberMode.BOX
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(
+        self,
+        coordinator: IthoStatusCoordinator,
+        device_info_coordinator: IthoDeviceInfoCoordinator,
+    ) -> None:
+        super().__init__(coordinator, device_info_coordinator)
+        hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
+        self._attr_unique_id = f"{hwid}_wpu_outside_temp"
+        self._attr_native_value = None
+
+    async def async_added_to_hass(self) -> None:
+        """Restore the last value sent."""
+        await super().async_added_to_hass()
+        last = await self.async_get_last_number_data()
+        if last is not None and last.native_value is not None:
+            self._attr_native_value = last.native_value
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Send the temperature to the heat pump."""
+        try:
+            await self.coordinator.api.set_wpu_outside_temp(round(value, 2))
+        except (IthoWiFiApiError, IthoWiFiConnectionError) as err:
+            raise HomeAssistantError(f"Setting the outside temperature failed: {err}") from err
+        self._attr_native_value = value
+        self.async_write_ha_state()
