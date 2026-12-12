@@ -55,7 +55,7 @@ from .coordinator import (
     joined_rf_source_ids,
 )
 from .binary_sensor import wpu_fault_attributes
-from .entity import IthoEntity, addon_device_info
+from .entity import IthoEntity, addon_device_info, via_addon
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -973,7 +973,7 @@ class IthoRemoteSensor(CoordinatorEntity[IthoRemotesCoordinator], SensorEntity):
     `/api/v2/vremotes`), whose per-remote `capabilities` object is populated
     from received RF frames (CO2, temperature, humidity, battery, last
     command, ...). Each remote is exposed as its own sub-device grouped under
-    the main add-on device via `via_device`.
+    the main add-on device.
     """
 
     _attr_has_entity_name = True
@@ -1020,8 +1020,6 @@ class IthoRemoteSensor(CoordinatorEntity[IthoRemotesCoordinator], SensorEntity):
     @property
     def device_info(self) -> DeviceInfo:
         """Expose each remote as its own sub-device under the add-on."""
-        info = self._device_info_coordinator.data or {}
-        main = info.get("add-on_hwid", "unknown")
         r = self._remote() or {}
         rname = r.get("name") or f"{self._index}"
         rtype = r.get("remtypename") or (
@@ -1033,7 +1031,7 @@ class IthoRemoteSensor(CoordinatorEntity[IthoRemotesCoordinator], SensorEntity):
             name=f"{rname} ({rtype})",
             manufacturer=MANUFACTURER,
             model=(f"{rfunc} remote").strip(),
-            via_device=(DOMAIN, main),
+            **via_addon(self._device_info_coordinator),
         )
 
     def _value_from_caps(self, caps: dict[str, Any]) -> Any:
@@ -1145,14 +1143,13 @@ class IthoRFSourceSensor(CoordinatorEntity[IthoRFStatusCoordinator], SensorEntit
     @property
     def device_info(self) -> DeviceInfo:
         """Expose the joined RF device as its own device under the add-on."""
-        info = self._device_info_coordinator.data or {}
         source = (self.coordinator.data or {}).get(self._source_id) or {}
         return DeviceInfo(
             identifiers={(DOMAIN, self._device_uid)},
             name=source.get("name") or f"Itho {self._source_id}",
             manufacturer=MANUFACTURER,
             model=f"RF device {self._source_id}",
-            via_device=(DOMAIN, info.get("add-on_hwid", "unknown")),
+            **via_addon(self._device_info_coordinator),
         )
 
     @property
@@ -1217,14 +1214,13 @@ class _IthoKwhMeterBase(CoordinatorEntity[IthoKwhMetersCoordinator]):
     @property
     def device_info(self) -> DeviceInfo:
         """One device per meter, named after the name given on the add-on."""
-        info = self._device_info_coordinator.data or {}
         name = self._meter().get("name") or f"kWh meter {self._meter_id}"
         return DeviceInfo(
             identifiers={(DOMAIN, self._device_uid)},
             name=name,
             manufacturer=MANUFACTURER,
             model=f"RF kWh meter {self._meter_id}",
-            via_device=(DOMAIN, info.get("add-on_hwid", "unknown")),
+            **via_addon(self._device_info_coordinator),
         )
 
     @property

@@ -2,11 +2,27 @@
 
 from __future__ import annotations
 
+from typing import Any
+
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN, MANUFACTURER
 from .coordinator import IthoDeviceInfoCoordinator, IthoStatusCoordinator
+
+# HA 2026.8 deprecated `via_device` (identifier tuple) for `via_device_id` (registry id);
+# older HA rejects the `via_device_id` key in a DeviceInfo. The helper arrived with it.
+_VIA_DEVICE_ID = hasattr(dr, "async_get_device_id_by_identifier")
+
+
+def via_addon(device_info_coordinator: IthoDeviceInfoCoordinator) -> dict[str, Any]:
+    """DeviceInfo fields that link a sub-device (remote, meter, Spider) to the add-on."""
+    if _VIA_DEVICE_ID:
+        main_id = getattr(device_info_coordinator, "main_device_id", None)
+        return {"via_device_id": main_id} if main_id else {}
+    hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "unknown")
+    return {"via_device": (DOMAIN, hwid)}
 
 
 class IthoEntity(CoordinatorEntity[IthoStatusCoordinator]):

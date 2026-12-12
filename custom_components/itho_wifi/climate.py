@@ -37,8 +37,13 @@ from .const import (
     remote_rf_uid,
 )
 from .coordinator import IthoDeviceInfoCoordinator, IthoRemotesCoordinator
+from .entity import via_addon
 
 _LOGGER = logging.getLogger(__name__)
+
+# HA 2026.11 renamed the climate temperature properties to native_*; the old names
+# log a deprecation warning there and are removed in 2027.11.
+_NATIVE_CLIMATE = hasattr(ClimateEntity, "native_current_temperature")
 
 # A Spider that is awake gets the setpoint (W 01FF 3x, 1 s apart) right away;
 # refresh after that so the confirmed value shows up.
@@ -71,7 +76,10 @@ class IthoSpiderClimate(CoordinatorEntity[IthoRemotesCoordinator], ClimateEntity
 
     _attr_has_entity_name = True
     _attr_name = None
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    if _NATIVE_CLIMATE:
+        _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
+    else:
+        _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_hvac_modes = [HVACMode.HEAT]
     _attr_hvac_mode = HVACMode.HEAT
     _attr_supported_features = ClimateEntityFeature.TARGET_TEMPERATURE
@@ -92,7 +100,6 @@ class IthoSpiderClimate(CoordinatorEntity[IthoRemotesCoordinator], ClimateEntity
         self._api = api
         self._uid = uid
         hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
-        self._hwid = hwid
         self._attr_unique_id = f"{hwid}_spider_{uid}"
         self._pending: float | None = None
         self._pending_until = 0.0
@@ -131,7 +138,7 @@ class IthoSpiderClimate(CoordinatorEntity[IthoRemotesCoordinator], ClimateEntity
             name=f"{name} {format_rf_uid(self._uid)}",
             manufacturer="Itho Daalderop",
             model="Spider room thermostat (via IthoWiFi RF)",
-            via_device=(DOMAIN, self._hwid),
+            **via_addon(self._device_info_coordinator),
         )
 
     @property
@@ -141,12 +148,12 @@ class IthoSpiderClimate(CoordinatorEntity[IthoRemotesCoordinator], ClimateEntity
         return super().available and r is not None and is_spider_thermostat(r)
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_current_temperature(self) -> float | None:
         """Room temperature reported by the Spider."""
         return self._caps().get("temp")
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Setpoint reported by the Spider, else the one just requested or last sent/known."""
         caps = self._caps()
         reported = caps.get("setpoint")
@@ -160,6 +167,10 @@ class IthoSpiderClimate(CoordinatorEntity[IthoRemotesCoordinator], ClimateEntity
             return self._last_target
         self._last_target = target
         return target
+
+    if not _NATIVE_CLIMATE:
+        current_temperature = native_current_temperature
+        target_temperature = native_target_temperature
 
     @property
     def hvac_action(self) -> HVACAction | None:

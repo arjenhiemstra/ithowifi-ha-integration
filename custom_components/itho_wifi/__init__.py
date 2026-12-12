@@ -9,9 +9,11 @@ import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import IthoWiFiApi
+from .entity import addon_device_info
 from .repairs import async_check_spider_issues
 from .const import CONF_RF_SOURCE, CONF_RF_SOURCE_ID, DOMAIN, is_heatpump_device
 from .coordinator import (
@@ -49,6 +51,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Create coordinators — device info first to detect standalone mode
     device_coordinator = IthoDeviceInfoCoordinator(hass, api)
     await device_coordinator.async_config_entry_first_refresh()
+
+    # Register the add-on's own device first: the sub-devices (remotes, RF devices,
+    # kWh meters, Spiders) link to it by registry id.
+    main_device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, **addon_device_info(device_coordinator.data, host)
+    )
+    device_coordinator.main_device_id = main_device.id
 
     rf_standalone = (
         device_coordinator.data.get("itho_rf_standalone", 0) == 1

@@ -122,6 +122,7 @@ class IthoDeviceInfoCoordinator(IthoCoordinator[dict[str, Any]]):
         )
         self.api = api
         self.ota_in_progress = False
+        self.main_device_id: str | None = None  # registry id of the add-on's device
 
     async def _async_fetch(self) -> dict[str, Any]:
         """Fetch device info from the device."""
