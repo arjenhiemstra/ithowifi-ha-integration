@@ -27,6 +27,7 @@ from .const import (
     API_SPEED,
     API_VREMOTE,
     API_VREMOTES,
+    API_WPU_FAULTS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -193,6 +194,14 @@ class IthoWiFiApi:
         meters are keyed by their RF id as hex bytes ("77,FC,4D").
         """
         return await self._request("GET", API_KWHMETERS)
+
+    async def get_wpu_faults(self) -> dict[str, Any]:
+        """Get the heat pump faults (firmware 3.4.0 or newer, heat pump only).
+
+        Returns {"state": "ok"|"fault"|"unknown", "fault": text, "active": [{code, text}],
+        "reported": [{code, text}], "list_version": n, "age": s}.
+        """
+        return await self._request("GET", API_WPU_FAULTS)
 
     async def get_lastcmd(self) -> dict[str, Any]:
         """Get last executed command."""

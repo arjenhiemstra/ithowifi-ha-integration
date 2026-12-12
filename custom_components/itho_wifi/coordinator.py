@@ -19,6 +19,7 @@ from .const import (
     UPDATE_INTERVAL_KWHMETERS,
     UPDATE_INTERVAL_REMOTES,
     UPDATE_INTERVAL_STATUS,
+    UPDATE_INTERVAL_WPU_FAULTS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -271,6 +272,47 @@ class IthoKwhMetersCoordinator(IthoCoordinator[dict[str, Any]]):
             return {}
         except (IthoWiFiConnectionError, IthoWiFiApiError) as err:
             raise UpdateFailed(f"kWh meters error: {err}") from err
+        return data or {}
+
+
+class IthoWpuFaultsCoordinator(IthoCoordinator[dict[str, Any]]):
+    """Polls /api/v2/wpu/faults on a heat pump (firmware 3.4.0 or newer).
+
+    Data: {"state": "ok"|"fault"|"unknown", "fault": text, "active": [{code, text}],
+    "reported": [{code, text}], "list_version": n, "age": s}. Older firmware has no
+    endpoint: the coordinator then reports `supported = False` and stays idle.
+    """
+
+    def __init__(self, hass: HomeAssistant, api: IthoWiFiApi) -> None:
+        """Initialize the heat pump faults coordinator."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_wpufaults",
+            update_interval=timedelta(seconds=UPDATE_INTERVAL_WPU_FAULTS),
+        )
+        self.api = api
+        self.ota_in_progress = False
+        self.supported = True
+
+    async def _async_fetch(self) -> dict[str, Any]:
+        """Fetch the heat pump faults."""
+        if self.ota_in_progress:
+            return self.data or {}
+        try:
+            data = await self.api.get_wpu_faults()
+        except IthoWiFiNotFoundError:
+            self.supported = False
+            self.update_interval = None
+            return {}
+        except IthoWiFiConnectionError as err:
+            raise UpdateFailed(f"Connection error: {err}") from err
+        except IthoWiFiApiError as err:
+            # "status busy" while the add-on reads the unit: keep the last faults
+            if self.data:
+                _LOGGER.debug("%s: %s, keeping last data", self.name, err)
+                return self.data
+            raise UpdateFailed(f"Heat pump faults error: {err}") from err
         return data or {}
 
 

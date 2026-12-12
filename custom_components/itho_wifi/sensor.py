@@ -50,10 +50,12 @@ from .coordinator import (
     IthoRemotesCoordinator,
     IthoRFStatusCoordinator,
     IthoStatusCoordinator,
+    IthoWpuFaultsCoordinator,
     configured_kwh_meters,
     joined_rf_source_ids,
 )
-from .entity import IthoEntity
+from .binary_sensor import wpu_fault_attributes
+from .entity import IthoEntity, addon_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -641,7 +643,48 @@ async def async_setup_entry(
         entry.async_on_unload(kwh_coord.async_add_listener(_add_kwh_sensors))
         entities.extend(_build_kwh_sensors(kwh_coord, device_coord, known_kwh))
 
+    # Heat pump: the texts of the active faults (firmware 3.4.0 or newer).
+    faults_coord: IthoWpuFaultsCoordinator | None = data.get("wpu_faults_coordinator")
+    if faults_coord is not None and faults_coord.supported:
+        entities.append(IthoWpuCurrentFaultSensor(faults_coord, device_coord))
+
     async_add_entities(entities)
+
+
+class IthoWpuCurrentFaultSensor(CoordinatorEntity[IthoWpuFaultsCoordinator], SensorEntity):
+    """Texts of the active heat pump faults, "no fault" when there is none."""
+
+    _attr_has_entity_name = True
+    _attr_name = "Current fault"
+    _attr_icon = "mdi:alert-circle-outline"
+
+    def __init__(
+        self,
+        coordinator: IthoWpuFaultsCoordinator,
+        device_info_coordinator: IthoDeviceInfoCoordinator,
+    ) -> None:
+        super().__init__(coordinator)
+        self._device_info_coordinator = device_info_coordinator
+        hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
+        self._attr_unique_id = f"{hwid}_wpu_current_fault"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Same device as the other entities of the add-on."""
+        return addon_device_info(self._device_info_coordinator.data, self.coordinator.api._host)
+
+    @property
+    def native_value(self) -> str | None:
+        """Fault text, None until the add-on has a reply from the unit."""
+        data = self.coordinator.data or {}
+        if data.get("state") not in ("ok", "fault"):
+            return None
+        return data.get("fault")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Active and reported faults with code and text."""
+        return wpu_fault_attributes(self.coordinator.data)
 
 
 class IthoSensor(IthoEntity, SensorEntity):

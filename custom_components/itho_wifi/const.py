@@ -24,6 +24,7 @@ API_RF_SETPOINT = "/api/v2/rfremote/setpoint"
 API_DEBUG = "/api/v2/debug"
 API_OTA = "/api/v2/ota"
 API_KWHMETERS = "/api/v2/kwhmeters"
+API_WPU_FAULTS = "/api/v2/wpu/faults"
 
 # Fan preset modes
 PRESET_LOW = "low"
@@ -55,6 +56,14 @@ COOK_DEVICE_TYPES = {"QualityFlow", "DemandFlow"}
 # separately, not via this list. Matched with substring checks so "AutoTemp
 # Basic" also matches "AutoTemp".
 NON_FAN_DEVICE_TYPES = ("Heatpump", "AutoTemp")
+HEATPUMP_DEVICE_TYPES = ("Heatpump",)
+
+
+def is_heatpump_device(itho_devtype: str | None) -> bool:
+    """Return True if the device is a heat pump (WPU), which has the fault endpoint."""
+    if not itho_devtype:
+        return False
+    return any(t in itho_devtype for t in HEATPUMP_DEVICE_TYPES)
 
 
 def is_fan_device(itho_devtype: str | None) -> bool:
@@ -129,3 +138,5 @@ UPDATE_INTERVAL_DEVICEINFO = 300
 UPDATE_INTERVAL_REMOTES = 30
 # RF kWh meters: the add-on polls them over RF on its own interval, 30 s is enough here
 UPDATE_INTERVAL_KWHMETERS = 30
+# Heat pump faults: the add-on refreshes them from the unit itself, no I2C traffic per poll
+UPDATE_INTERVAL_WPU_FAULTS = 30

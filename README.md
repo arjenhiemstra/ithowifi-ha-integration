@@ -10,6 +10,7 @@ Home Assistant integration for the [IthoWiFi add-on](https://github.com/arjenhie
 - **Per-remote sensors** (opt-in, selectable in setup/options like the per-remote fans) for RF/virtual remotes that report data — a _receive_ remote (e.g. an RFT CO2) appears as its own sub-device with CO2, temperature, humidity, battery, last command and last-command-time sensors
 - **Itho Spider thermostats** as climate entities (room temperature, setpoint, heating on/off). Discover the Spider on the add-on's RF devices page first (firmware 3.3.0 or newer); Home Assistant then offers it under **Settings** > **Repairs**, or select it in the options flow
 - **RF kWh meters** (Itho/Klimaatgarant, add-on with RF module, firmware 3.4.0 or newer): every meter configured on the add-on's kWh meters page becomes its own sub-device with an energy sensor per counter (total increasing, usable in the Energy dashboard) and a last-reply time
+- **Heat pump faults** (WPU, firmware 3.4.0 or newer): a **Fault** problem binary sensor and a **Current fault** text sensor with the decoded fault texts; the active and reported fault lists (code and text) are attributes of both
 - **Diagnostic sensors** for error codes, operation hours, startup counter, and more
 - **Timer buttons** for timer1, timer2, timer3 (cook30/cook60 for DemandFlow/QualityFlow devices)
 - **Timer with a free duration** (firmware 3.4.0 or newer): a **Timer duration** number and a **Start timer** button on the device, and the `itho_wifi.set_timer` action for automations, 1 to 255 minutes on any fan entity

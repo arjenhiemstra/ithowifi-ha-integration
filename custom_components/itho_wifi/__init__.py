@@ -13,19 +13,21 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .api import IthoWiFiApi
 from .repairs import async_check_spider_issues
-from .const import CONF_RF_SOURCE, CONF_RF_SOURCE_ID, DOMAIN
+from .const import CONF_RF_SOURCE, CONF_RF_SOURCE_ID, DOMAIN, is_heatpump_device
 from .coordinator import (
     IthoDeviceInfoCoordinator,
     IthoKwhMetersCoordinator,
     IthoRemotesCoordinator,
     IthoRFStatusCoordinator,
     IthoStatusCoordinator,
+    IthoWpuFaultsCoordinator,
     joined_rf_source_ids,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
     Platform.CLIMATE,
     Platform.FAN,
     Platform.SENSOR,
@@ -107,6 +109,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except Exception as err:  # noqa: BLE001
         _LOGGER.debug("Initial kWh meters fetch failed: %s", err)
 
+    # Heat pump faults (firmware 3.4.0 or newer). Only on a heat pump: the endpoint
+    # answers with a failure on any other unit. First fetch may fail (older
+    # firmware): the entities then simply stay away.
+    wpu_faults_coordinator: IthoWpuFaultsCoordinator | None = None
+    if is_heatpump_device(device_coordinator.data.get("itho_devtype")):
+        wpu_faults_coordinator = IthoWpuFaultsCoordinator(hass, api)
+        try:
+            await wpu_faults_coordinator.async_refresh()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Initial heat pump faults fetch failed: %s", err)
+
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = {
         "api": api,
@@ -116,6 +129,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "rfstatus_coordinator": rfstatus_coordinator,
         "kwh_coordinator": kwh_coordinator,
     }
+    if wpu_faults_coordinator is not None:
+        hass.data[DOMAIN][entry.entry_id]["wpu_faults_coordinator"] = wpu_faults_coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
