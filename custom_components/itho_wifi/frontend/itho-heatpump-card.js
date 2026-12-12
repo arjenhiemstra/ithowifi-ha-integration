@@ -319,12 +319,12 @@
       var elemOn = num(pick('element')) > 0;
       this.setOn('wpd-elem', elemOn); this.show('wpd-elem-lbl', elemOn);
 
-      // flows
+      // flows: animate when the pump runs or the mode says the loop is active
       var heating = low.indexOf('heating') >= 0 || low.indexOf('cool') >= 0, dhw = low.indexOf('hot water') >= 0;
       var chPump = num(pick('chPump')), srcPump = num(pick('srcPump')), dhwPump = num(pick('dhwPump'));
-      var srcOn = srcPump !== null ? srcPump > 0 : compOn;
-      var chOn = chPump !== null ? chPump > 0 : heating;
-      var dhwOn = dhwPump !== null ? dhwPump > 0 : dhw;
+      var srcOn = (srcPump !== null && srcPump > 0) || compOn;
+      var chOn = (chPump !== null && chPump > 0) || heating;
+      var dhwOn = (dhwPump !== null && dhwPump > 0) || dhw;
       ['wpd-src-in', 'wpd-src-out'].forEach(function (i) { self.setOn(i, srcOn); });
       ['wpd-ch-in', 'wpd-ch-out'].forEach(function (i) { self.setOn(i, chOn); });
       ['wpd-dhw-in', 'wpd-dhw-out'].forEach(function (i) { self.setOn(i, dhwOn); });
