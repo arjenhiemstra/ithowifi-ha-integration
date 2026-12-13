@@ -772,9 +772,10 @@ class IthoAutotempRoomSensor(CoordinatorEntity[IthoStatusCoordinator], SensorEnt
     @property
     def device_info(self) -> DeviceInfo:
         """One device per room, named after the thermostat letter."""
+        name = self._room().get("name") or f"Room {self._letter}"
         return DeviceInfo(
             identifiers={(DOMAIN, self._device_uid)},
-            name=f"Room {self._letter}",
+            name=name,
             manufacturer=MANUFACTURER,
             model=f"Autotemp room {self._letter} (thermostat {self._number})",
             **via_addon(self._device_info_coordinator),
@@ -794,7 +795,7 @@ class IthoAutotempRoomSensor(CoordinatorEntity[IthoStatusCoordinator], SensorEnt
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Room number and the valves the Autotemp drives for this room."""
-        return {"room_number": self._number, "valves": _room_valves(self._room())}
+        return {"room_letter": self._letter, "room_number": self._number, "valves": _room_valves(self._room())}
 
 
 class IthoAutotempRoomWarningsSensor(CoordinatorEntity[IthoAutotempRoomsCoordinator], SensorEntity):
