@@ -10,3 +10,5 @@
 ## Fixes
 
 - **Remote fan entities during a timer.** A fan entity of a virtual or RF remote went to unknown after a timer command on units that do not report "RemainingTime (min)", for example an HRU 350 without the 31DA query. The entity now also reads the "Remaining override timer (Sec)" field of the HRU 350 status, stays on with the timer preset while the timer runs, and shows the last fixed preset again when the timer has run out. Without any timer field in the status the timer preset stays until the next command. Reported on Tweakers.
+- **Deselected remote fans are removed.** A remote fan entity taken out of the selection in the options no longer lingers as unavailable.
+- No deprecation warning about `DeviceInfo` on Home Assistant 2026.12.

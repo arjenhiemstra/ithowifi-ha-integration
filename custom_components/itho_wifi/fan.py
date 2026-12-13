@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import re
 from typing import Any
 
 import voluptuous as vol
@@ -15,6 +16,7 @@ from homeassistant.components.fan import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_platform
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -108,6 +110,23 @@ _PRESET_TO_PERCENTAGE: dict[str, int | None] = {
 }
 
 
+def _remove_deselected_remote_fans(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    device_coord: IthoDeviceInfoCoordinator,
+    selection: list[tuple[str, int]],
+) -> None:
+    """Drop registry entries of remote fans that are no longer selected."""
+    hwid = (device_coord.data or {}).get("add-on_hwid", "itho")
+    wanted = {f"{hwid}_{kind}_{index}_fan" for kind, index in selection}
+    pattern = re.compile(rf"{re.escape(hwid)}_(vr|rf)_\d+_fan")
+    registry = er.async_get(hass)
+    for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+        uid = reg_entry.unique_id or ""
+        if reg_entry.domain == "fan" and pattern.fullmatch(uid) and uid not in wanted:
+            registry.async_remove(reg_entry.entity_id)
+
+
 def _parse_remote_fans(selection: list[str]) -> list[tuple[str, int]]:
     """Parse the CONF_REMOTE_FANS option into (kind, index) tuples.
 
@@ -194,6 +213,7 @@ async def async_setup_entry(
         remote_fans_opt = _default_demandflow_remotes(remotes_coord.data or {})
 
     selection = _parse_remote_fans(remote_fans_opt)
+    _remove_deselected_remote_fans(hass, entry, device_coord, selection)
     status_coord: IthoStatusCoordinator = data["status_coordinator"]
     for kind, index in selection:
         entities.append(

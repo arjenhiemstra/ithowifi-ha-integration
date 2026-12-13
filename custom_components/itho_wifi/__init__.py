@@ -120,8 +120,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Register the add-on's own device first: the sub-devices (remotes, RF devices,
     # kWh meters, Spiders) link to it by registry id.
+    addon_info = addon_device_info(device_coordinator.data, host)
+    # DeviceInfo is a dataclass in newer HA, a dict before; both unpack via a dict.
+    addon_fields = addon_info.as_dict() if hasattr(addon_info, "as_dict") else addon_info
     main_device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=entry.entry_id, **addon_device_info(device_coordinator.data, host)
+        config_entry_id=entry.entry_id, **addon_fields
     )
     device_coordinator.main_device_id = main_device.id
 
