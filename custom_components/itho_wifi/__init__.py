@@ -27,6 +27,7 @@ from .const import (
     DOMAIN,
     TIMER_PRESETS,
     is_autotemp_device,
+    is_demandflow_device,
     is_fan_device,
     is_heatpump_device,
 )
@@ -37,6 +38,7 @@ HEATPUMP_ONLY_SUFFIXES = ("wpu_fault", "wpu_current_fault", "wpu_mode", "wpu_com
 WPU_CONTROL_SUFFIXES = ("wpu_outside_temp", "wpu_low_tariff", "wpu_block_heating", "wpu_block_cooling")
 # A trailing "*" matches every unique id with that prefix (the room sub-devices).
 AUTOTEMP_ONLY_SUFFIXES = ("autotemp_room_warnings", "autotemp_room_*")
+DEMANDFLOW_ONLY_SUFFIXES = ("demandflow_status", "demandflow_plenum_co2", "demandflow_zone_*")
 FAN_ONLY_SUFFIXES = (
     "fan",
     "fan_demand",
@@ -54,6 +56,7 @@ FAN_ONLY_SUFFIXES = (
 )
 from .coordinator import (
     IthoAutotempRoomsCoordinator,
+    IthoDemandFlowZonesCoordinator,
     IthoDeviceInfoCoordinator,
     IthoKwhMetersCoordinator,
     IthoRemotesCoordinator,
@@ -138,6 +141,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         stale += HEATPUMP_ONLY_SUFFIXES
     if not is_autotemp_device(devtype):
         stale += AUTOTEMP_ONLY_SUFFIXES
+    if not is_demandflow_device(devtype):
+        stale += DEMANDFLOW_ONLY_SUFFIXES
     if not is_heatpump_device(devtype) or not entry.options.get(CONF_WPU_CONTROLS, False):
         stale += WPU_CONTROL_SUFFIXES
     _remove_stale_entities(
@@ -223,6 +228,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Initial Autotemp rooms fetch failed: %s", err)
 
+    # DemandFlow / QualityFlow zones (firmware 3.4.0-beta3 or newer): one sub-device per zone.
+    zones_coordinator: IthoDemandFlowZonesCoordinator | None = None
+    if is_demandflow_device(devtype):
+        zones_coordinator = IthoDemandFlowZonesCoordinator(hass, api)
+        try:
+            await zones_coordinator.async_refresh()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Initial DemandFlow zones fetch failed: %s", err)
+
     # Itho settings activated for writing on the add-on (firmware 3.4.0-beta2): numbers per setting.
     settings_coordinator = IthoSettingsCoordinator(hass, api)
     try:
@@ -244,6 +258,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN][entry.entry_id]["wpu_faults_coordinator"] = wpu_faults_coordinator
     if rooms_coordinator is not None:
         hass.data[DOMAIN][entry.entry_id]["autotemp_rooms_coordinator"] = rooms_coordinator
+    if zones_coordinator is not None:
+        hass.data[DOMAIN][entry.entry_id]["demandflow_zones_coordinator"] = zones_coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 

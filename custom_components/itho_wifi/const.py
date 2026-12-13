@@ -29,6 +29,7 @@ API_WPU_OUTSIDE_TEMP = "/api/v2/wpu/outside_temp"
 API_WPU_MANUAL_CONTROL = "/api/v2/wpu/manual_control"
 API_AUTOTEMP_ROOMS = "/api/v2/autotemp/rooms"
 API_AUTOTEMP_ROOMS_REFRESH = "/api/v2/autotemp/rooms/refresh"
+API_DEMANDFLOW_ZONES = "/api/v2/demandflow/zones"
 
 # Fan preset modes
 PRESET_LOW = "low"
@@ -158,6 +159,7 @@ UPDATE_INTERVAL_KWHMETERS = 30
 UPDATE_INTERVAL_WPU_FAULTS = 30
 # Autotemp room configuration: read from the add-on cache, changes only on a service visit
 UPDATE_INTERVAL_AUTOTEMP_ROOMS = 300
+UPDATE_INTERVAL_DEMANDFLOW_ZONES = 30
 UPDATE_INTERVAL_AUTOTEMP_ROOMS_READING = 15
 # Activated Itho settings: one I2C read per setting per poll, so slow
 UPDATE_INTERVAL_SETTINGS = 300

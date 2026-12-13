@@ -16,6 +16,7 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
+    CONCENTRATION_PARTS_PER_MILLION,
     PERCENTAGE,
     REVOLUTIONS_PER_MINUTE,
     EntityCategory,
@@ -50,6 +51,7 @@ from .const import (
 from . import wpu
 from .coordinator import (
     IthoAutotempRoomsCoordinator,
+    IthoDemandFlowZonesCoordinator,
     IthoDeviceInfoCoordinator,
     IthoKwhMetersCoordinator,
     IthoRemotesCoordinator,
@@ -58,6 +60,7 @@ from .coordinator import (
     IthoWpuFaultsCoordinator,
     autotemp_rooms,
     configured_kwh_meters,
+    demandflow_zones,
     joined_rf_source_ids,
 )
 from .binary_sensor import wpu_fault_attributes
@@ -682,7 +685,187 @@ async def async_setup_entry(
         entry.async_on_unload(rooms_coord.async_add_listener(_add_room_sensors))
         entities.extend(_build_autotemp_room_sensors(rooms_coord, status_coord, device_coord, known_rooms))
 
+    # DemandFlow / QualityFlow: the plenum and the unit's status on the add-on, one sub-device per
+    # zone the unit reports values for (firmware 3.4.0-beta3 or newer).
+    zones_coord: IthoDemandFlowZonesCoordinator | None = data.get("demandflow_zones_coordinator")
+    if zones_coord is not None and zones_coord.supported:
+        known_zones: set[int] = set()
+        entities.append(IthoDemandFlowStatusSensor(zones_coord, device_coord))
+        entities.append(IthoDemandFlowPlenumCo2Sensor(zones_coord, device_coord))
+
+        @callback
+        def _add_zone_sensors() -> None:
+            new = _build_demandflow_zone_sensors(zones_coord, device_coord, known_zones)
+            if new:
+                async_add_entities(new)
+
+        entry.async_on_unload(zones_coord.async_add_listener(_add_zone_sensors))
+        entities.extend(_build_demandflow_zone_sensors(zones_coord, device_coord, known_zones))
+
     async_add_entities(entities)
+
+
+# Values per DemandFlow zone: (key in the zones JSON, unique id suffix, name, unit, device class, state class, icon)
+_DEMANDFLOW_ZONE_SENSORS: tuple[tuple[str, str, str, str | None, SensorDeviceClass | None, SensorStateClass | None, str | None], ...] = (
+    ("co2", "co2", "CO2", CONCENTRATION_PARTS_PER_MILLION, SensorDeviceClass.CO2, SensorStateClass.MEASUREMENT, None),
+    ("valve", "valve", "Valve position", PERCENTAGE, None, SensorStateClass.MEASUREMENT, "mdi:valve"),
+    ("flow", "flow", "Airflow", UnitOfVolumeFlowRate.CUBIC_METERS_PER_HOUR, SensorDeviceClass.VOLUME_FLOW_RATE, SensorStateClass.MEASUREMENT, "mdi:weather-windy"),
+    ("rh", "humidity", "Humidity", PERCENTAGE, SensorDeviceClass.HUMIDITY, SensorStateClass.MEASUREMENT, None),
+)
+
+
+def _build_demandflow_zone_sensors(
+    zones_coord: IthoDemandFlowZonesCoordinator,
+    device_coord: IthoDeviceInfoCoordinator,
+    known: set[int],
+) -> list[SensorEntity]:
+    """Create the sensors of every zone the unit reports a value for; a value never reported is skipped."""
+    out: list[SensorEntity] = []
+    for zone in demandflow_zones(zones_coord.data):
+        n = int(zone["zone"])
+        if n in known:
+            continue
+        known.add(n)
+        for key, suffix, name, unit, device_class, state_class, icon in _DEMANDFLOW_ZONE_SENSORS:
+            if zone.get(key) is None:
+                continue
+            out.append(IthoDemandFlowZoneSensor(zones_coord, device_coord, n, key, suffix, name, unit, device_class, state_class, icon))
+    return out
+
+
+class IthoDemandFlowZoneSensor(CoordinatorEntity[IthoDemandFlowZonesCoordinator], SensorEntity):
+    """One value of a DemandFlow zone, exposed on the zone's own device."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: IthoDemandFlowZonesCoordinator,
+        device_info_coordinator: IthoDeviceInfoCoordinator,
+        number: int,
+        key: str,
+        suffix: str,
+        name: str,
+        unit: str | None,
+        device_class: SensorDeviceClass | None,
+        state_class: SensorStateClass | None,
+        icon: str | None,
+    ) -> None:
+        super().__init__(coordinator)
+        self._device_info_coordinator = device_info_coordinator
+        self._number = number
+        self._key = key
+        hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
+        self._device_uid = f"{hwid}_demandflow_zone_{number}"
+        self._attr_unique_id = f"{self._device_uid}_{suffix}"
+        self._attr_name = name
+        self._attr_native_unit_of_measurement = unit
+        if device_class is not None:
+            self._attr_device_class = device_class
+        if state_class is not None:
+            self._attr_state_class = state_class
+        if icon is not None:
+            self._attr_icon = icon
+
+    def _zone(self) -> dict[str, Any]:
+        for z in demandflow_zones(self.coordinator.data, with_values=False):
+            if int(z.get("zone", 0)) == self._number:
+                return z
+        return {}
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """One device per zone, named after the user given name or the unit's zone name."""
+        z = self._zone()
+        name = z.get("name") or z.get("unit_name") or f"Zone {self._number}"
+        return DeviceInfo(
+            identifiers={(DOMAIN, self._device_uid)},
+            name=name,
+            manufacturer=MANUFACTURER,
+            model=f"DemandFlow zone {self._number} ({z.get('unit_name') or 'zone'})",
+            **via_addon(self._device_info_coordinator),
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        """The zone value from the last poll."""
+        value = self._zone().get(self._key)
+        if value is None:
+            return None
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Zone number and the unit's own zone name."""
+        return {"zone": self._number, "unit_zone_name": self._zone().get("unit_name")}
+
+
+class IthoDemandFlowStatusSensor(CoordinatorEntity[IthoDemandFlowZonesCoordinator], SensorEntity):
+    """The DemandFlow operating status as text, with setting and fault as attributes."""
+
+    _attr_has_entity_name = True
+    _attr_icon = "mdi:air-filter"
+
+    def __init__(self, coordinator: IthoDemandFlowZonesCoordinator, device_info_coordinator: IthoDeviceInfoCoordinator) -> None:
+        super().__init__(coordinator)
+        self._device_info_coordinator = device_info_coordinator
+        hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
+        self._attr_unique_id = f"{hwid}_demandflow_status"
+        self._attr_name = "DemandFlow status"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return addon_device_info(self._device_info_coordinator.data, self.coordinator.api._host)
+
+    @property
+    def native_value(self) -> str | None:
+        d = self.coordinator.data or {}
+        text = d.get("status_text")
+        if text is not None:
+            return str(text)
+        return None if d.get("status") is None else str(d.get("status"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        d = self.coordinator.data or {}
+        return {
+            "setting": d.get("setting_text") if d.get("setting_text") is not None else d.get("setting"),
+            "fault": d.get("fault_text") if d.get("fault_text") is not None else d.get("fault"),
+            "exhaust_fan": d.get("exhaust_fan"),
+            "supply_fan": d.get("supply_fan"),
+            "co2_sum": d.get("co2_sum"),
+        }
+
+
+class IthoDemandFlowPlenumCo2Sensor(CoordinatorEntity[IthoDemandFlowZonesCoordinator], SensorEntity):
+    """CO2 measured in the plenum of the DemandFlow."""
+
+    _attr_has_entity_name = True
+    _attr_device_class = SensorDeviceClass.CO2
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = CONCENTRATION_PARTS_PER_MILLION
+
+    def __init__(self, coordinator: IthoDemandFlowZonesCoordinator, device_info_coordinator: IthoDeviceInfoCoordinator) -> None:
+        super().__init__(coordinator)
+        self._device_info_coordinator = device_info_coordinator
+        hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
+        self._attr_unique_id = f"{hwid}_demandflow_plenum_co2"
+        self._attr_name = "Plenum CO2"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return addon_device_info(self._device_info_coordinator.data, self.coordinator.api._host)
+
+    @property
+    def native_value(self) -> float | None:
+        value = (self.coordinator.data or {}).get("plenum_co2")
+        try:
+            return None if value is None else float(value)
+        except (TypeError, ValueError):
+            return None
 
 
 # Status keys per room, "{n}" is the room number: (suffix, name, unit, device class, state class, icon)

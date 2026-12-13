@@ -32,6 +32,7 @@ from .const import (
     API_WPU_OUTSIDE_TEMP,
     API_AUTOTEMP_ROOMS,
     API_AUTOTEMP_ROOMS_REFRESH,
+    API_DEMANDFLOW_ZONES,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -211,6 +212,20 @@ class IthoWiFiApi:
     async def refresh_autotemp_rooms(self) -> dict[str, Any]:
         """Ask the add-on to read the room configuration from the Autotemp again."""
         return await self._request("POST", API_AUTOTEMP_ROOMS_REFRESH)
+
+    async def get_demandflow_zones(self) -> dict[str, Any]:
+        """Get the twelve zones of a DemandFlow / QualityFlow (firmware 3.4.0-beta3 or newer).
+
+        Returns {"status", "status_text", "setting", "setting_text", "fault", "fault_text",
+        "exhaust_fan", "supply_fan", "plenum_co2", "co2_sum",
+        "zones": [{zone, unit_name, name, co2, valve, flow, rh}]}; a value the unit does
+        not report is None.
+        """
+        return await self._request("GET", API_DEMANDFLOW_ZONES)
+
+    async def set_demandflow_zone_names(self, names: dict[str, str]) -> dict[str, Any]:
+        """Set the user given zone names, zone number (1 to 12) to name; the whole set is replaced."""
+        return await self._request("PUT", API_DEMANDFLOW_ZONES, json={"names": names})
 
     async def set_wpu_outside_temp(self, temp: float) -> dict[str, Any]:
         """Send the outside temperature to a heat pump (needs the settings API enabled on the add-on)."""

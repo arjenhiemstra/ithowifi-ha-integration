@@ -22,6 +22,7 @@ from .const import (
     UPDATE_INTERVAL_WPU_FAULTS,
     UPDATE_INTERVAL_AUTOTEMP_ROOMS,
     UPDATE_INTERVAL_AUTOTEMP_ROOMS_READING,
+    UPDATE_INTERVAL_DEMANDFLOW_ZONES,
     UPDATE_INTERVAL_SETTINGS,
 )
 
@@ -379,6 +380,56 @@ def autotemp_rooms(data: dict[str, Any] | None) -> list[dict[str, Any]]:
     if not data or data.get("state") not in ("ok", "partial"):
         return []
     return [r for r in data.get("rooms") or [] if isinstance(r, dict) and r.get("letter") and r.get("n")]
+
+
+class IthoDemandFlowZonesCoordinator(IthoCoordinator[dict[str, Any]]):
+    """Polls /api/v2/demandflow/zones on a DemandFlow / QualityFlow (firmware 3.4.0-beta3 or newer).
+
+    The add-on serves the zones from its status cache, no I2C traffic. Older firmware has
+    no endpoint: `supported = False`.
+    """
+
+    def __init__(self, hass: HomeAssistant, api: IthoWiFiApi) -> None:
+        """Initialize the DemandFlow zones coordinator."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_demandflow_zones",
+            update_interval=timedelta(seconds=UPDATE_INTERVAL_DEMANDFLOW_ZONES),
+        )
+        self.api = api
+        self.ota_in_progress = False
+        self.supported = True
+
+    async def _async_fetch(self) -> dict[str, Any]:
+        """Fetch the zones."""
+        if self.ota_in_progress:
+            return self.data or {}
+        try:
+            return await self.api.get_demandflow_zones() or {}
+        except IthoWiFiNotFoundError:
+            self.supported = False
+            self.update_interval = None
+            return {}
+        except IthoWiFiConnectionError as err:
+            raise UpdateFailed(f"Connection error: {err}") from err
+        except IthoWiFiApiError as err:
+            if self.data:
+                _LOGGER.debug("%s: %s, keeping last data", self.name, err)
+                return self.data
+            raise UpdateFailed(f"DemandFlow zones error: {err}") from err
+
+
+def demandflow_zones(data: dict[str, Any] | None, with_values: bool = True) -> list[dict[str, Any]]:
+    """Zones from the last poll; with_values keeps only zones the unit reports a value for."""
+    out: list[dict[str, Any]] = []
+    for z in (data or {}).get("zones") or []:
+        if not isinstance(z, dict) or not z.get("zone"):
+            continue
+        if with_values and not any(z.get(k) for k in ("co2", "valve", "flow", "rh")):
+            continue
+        out.append(z)
+    return out
 
 
 class IthoSettingsCoordinator(IthoCoordinator[dict[str, Any]]):
