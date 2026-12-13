@@ -72,15 +72,27 @@ _PERSISTENT_PRESETS: set[str] = {
 }
 
 # One-shot preset commands: exist in `preset_modes` so the fan entity can
-# reflect an active timer, but the firmware may clear them once the device
-# returns to its prior state. Gated on ithostatus "RemainingTime (min)".
+# reflect an active timer. Shown while the status reports a running timer
+# (see _TIMER_STATUS_KEYS); "timer" is the free duration of the set_timer
+# service and is never offered as a preset.
 _TIMER_LIKE_PRESETS: set[str] = {
+    "timer",
     "timer1",
     "timer2",
     "timer3",
     "cook30",
     "cook60",
 }
+
+# Status fields that carry the running timer, with their factor to minutes.
+# "RemainingTime (min)" comes from the 31DA query, the override timer from
+# the status list of the HRU 350.
+_TIMER_STATUS_KEYS: tuple[tuple[str, float], ...] = (
+    ("RemainingTime (min)", 1.0),
+    ("remaining-time_min", 1.0),
+    ("Remaining override timer (Sec)", 1.0 / 60.0),
+    ("remaining-override-timer_sec", 1.0 / 60.0),
+)
 
 # Percentage mapping for preset-driven per-remote fans. Fixed buckets since
 # per-remote commands are preset-only (low/medium/high/auto/autonight/away),
@@ -433,6 +445,8 @@ class IthoRemoteFan(CoordinatorEntity[IthoRemotesCoordinator], FanEntity):
         self._status_coordinator = status_coordinator
         self._kind = kind  # "vr" or "rf"
         self._index = index
+        # Last fixed preset seen, shown again once a timer has run out.
+        self._last_persistent: str | None = None
 
         info = device_info_coordinator.data or {}
         hwid = info.get("add-on_hwid", "itho")
@@ -502,10 +516,10 @@ class IthoRemoteFan(CoordinatorEntity[IthoRemotesCoordinator], FanEntity):
         """Return the preset most recently dispatched via this remote.
 
         For persistent presets (low/medium/high/auto/autonight/away) the
-        value is returned directly. For timer/cook presets we gate on
-        ithostatus "RemainingTime (min)" — if the status coordinator
-        reports a positive remaining time, the timer is still active and
-        we show it; otherwise the preset clears to None.
+        value is returned directly. A timer or cook preset is shown while
+        the status reports a running timer; when the timer has run out the
+        last fixed preset is shown again. Without a timer field in the
+        status the timer stays until the next command.
         """
         r = self._remote_data()
         if r is None:
@@ -518,36 +532,36 @@ class IthoRemoteFan(CoordinatorEntity[IthoRemotesCoordinator], FanEntity):
         # and it's in the remote type's preset list.
         modes = self.preset_modes or []
         if last in _PERSISTENT_PRESETS:
-            return last if last in modes else None
+            if last not in modes:
+                return None
+            self._last_persistent = last
+            return last
 
-        # Timer / cook — only show while the device still reports a
-        # positive RemainingTime.
         if last in _TIMER_LIKE_PRESETS:
             remaining = self._remaining_time_minutes()
-            if remaining is None:
-                # Device doesn't expose RemainingTime — immediate clear.
-                return None
-            if remaining > 0:
-                return last if last in modes else None
-            return None
+            if remaining is None or remaining > 0:
+                return last
+            return self._last_persistent
 
         return None
 
     def _remaining_time_minutes(self) -> float | None:
-        """Look up RemainingTime (min) from the ithostatus coordinator.
+        """Running timer in minutes from the ithostatus coordinator.
 
-        Returns None if the field is absent or reported as 'not available',
-        meaning the device doesn't track an active timer via status.
+        Returns None when no timer field is present or usable, meaning the
+        device does not report its timer via the status.
         """
         data = self._status_coordinator.data or {}
         status = data.get("status", {})
-        val = status.get("RemainingTime (min)")
-        if val is None or val == "not available":
-            return None
-        try:
-            return float(val)
-        except (TypeError, ValueError):
-            return None
+        for key, factor in _TIMER_STATUS_KEYS:
+            val = status.get(key)
+            if val is None or val == "not available":
+                continue
+            try:
+                return float(val) * factor
+            except (TypeError, ValueError):
+                continue
+        return None
 
     @property
     def percentage(self) -> int | None:

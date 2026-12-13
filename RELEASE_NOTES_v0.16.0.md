@@ -6,3 +6,7 @@
 
 - **Autotemp room names.** Room devices take the name given on the add-on's Autotemp landing page (firmware 3.4.0-beta2 or newer); without a name they stay "Room A" to "Room L". The letter is kept as the `room_letter` attribute.
 - **Heat pump energy tiles prefer the exact values.** The heat pump card takes the E-consumption values from the status message first and falls back to the counters. Firmware 3.4.0-beta2 also fixes the counters themselves, which were published in units of 10 kWh and 0.01 MWh (add-on issue #438).
+
+## Fixes
+
+- **Remote fan entities during a timer.** A fan entity of a virtual or RF remote went to unknown after a timer command on units that do not report "RemainingTime (min)", for example an HRU 350 without the 31DA query. The entity now also reads the "Remaining override timer (Sec)" field of the HRU 350 status, stays on with the timer preset while the timer runs, and shows the last fixed preset again when the timer has run out. Without any timer field in the status the timer preset stays until the next command. Reported on Tweakers.
