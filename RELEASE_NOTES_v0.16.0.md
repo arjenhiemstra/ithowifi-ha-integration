@@ -5,3 +5,4 @@
 ## Changes
 
 - **Autotemp room names.** Room devices take the name given on the add-on's Autotemp landing page (firmware 3.4.0-beta2 or newer); without a name they stay "Room A" to "Room L". The letter is kept as the `room_letter` attribute.
+- **Heat pump energy tiles prefer the exact values.** The heat pump card takes the E-consumption values from the status message first and falls back to the counters. Firmware 3.4.0-beta2 also fixes the counters themselves, which were published in units of 10 kWh and 0.01 MWh (add-on issue #438).
