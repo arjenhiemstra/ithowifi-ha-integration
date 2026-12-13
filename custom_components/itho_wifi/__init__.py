@@ -58,6 +58,7 @@ from .coordinator import (
     IthoKwhMetersCoordinator,
     IthoRemotesCoordinator,
     IthoRFStatusCoordinator,
+    IthoSettingsCoordinator,
     IthoStatusCoordinator,
     IthoWpuFaultsCoordinator,
     joined_rf_source_ids,
@@ -219,6 +220,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Initial Autotemp rooms fetch failed: %s", err)
 
+    # Itho settings activated for writing on the add-on (firmware 3.4.0-beta2): numbers per setting.
+    settings_coordinator = IthoSettingsCoordinator(hass, api)
+    try:
+        await settings_coordinator.async_refresh()
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Initial settings fetch failed: %s", err)
+
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = {
         "api": api,
@@ -227,6 +235,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         "remotes_coordinator": remotes_coordinator,
         "rfstatus_coordinator": rfstatus_coordinator,
         "kwh_coordinator": kwh_coordinator,
+        "settings_coordinator": settings_coordinator,
     }
     if wpu_faults_coordinator is not None:
         hass.data[DOMAIN][entry.entry_id]["wpu_faults_coordinator"] = wpu_faults_coordinator

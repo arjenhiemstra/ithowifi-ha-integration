@@ -159,3 +159,5 @@ UPDATE_INTERVAL_WPU_FAULTS = 30
 # Autotemp room configuration: read from the add-on cache, changes only on a service visit
 UPDATE_INTERVAL_AUTOTEMP_ROOMS = 300
 UPDATE_INTERVAL_AUTOTEMP_ROOMS_READING = 15
+# Activated Itho settings: one I2C read per setting per poll, so slow
+UPDATE_INTERVAL_SETTINGS = 300

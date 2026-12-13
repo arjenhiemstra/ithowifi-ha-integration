@@ -22,6 +22,7 @@ from .const import (
     UPDATE_INTERVAL_WPU_FAULTS,
     UPDATE_INTERVAL_AUTOTEMP_ROOMS,
     UPDATE_INTERVAL_AUTOTEMP_ROOMS_READING,
+    UPDATE_INTERVAL_SETTINGS,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -378,6 +379,76 @@ def autotemp_rooms(data: dict[str, Any] | None) -> list[dict[str, Any]]:
     if not data or data.get("state") not in ("ok", "partial"):
         return []
     return [r for r in data.get("rooms") or [] if isinstance(r, dict) and r.get("letter") and r.get("n")]
+
+
+class IthoSettingsCoordinator(IthoCoordinator[dict[str, Any]]):
+    """Polls the Itho settings the add-on has activated for writing (firmware 3.4.0-beta2).
+
+    Data: {"settings_api": 0|1, "settings": {index: {index, label, current, minimum, maximum}}}.
+    Each setting is one I2C read on the unit, so the interval is long and a failed single read
+    keeps that setting's last values. Older firmware has no list: `supported = False`.
+    """
+
+    def __init__(self, hass: HomeAssistant, api: IthoWiFiApi) -> None:
+        """Initialize the settings coordinator."""
+        super().__init__(
+            hass,
+            _LOGGER,
+            name=f"{DOMAIN}_settings",
+            update_interval=timedelta(seconds=UPDATE_INTERVAL_SETTINGS),
+        )
+        self.api = api
+        self.ota_in_progress = False
+        self.supported = True
+
+    async def _async_fetch(self) -> dict[str, Any]:
+        """Fetch the activated list and the current value of every activated setting."""
+        if self.ota_in_progress:
+            return self.data or {}
+        try:
+            listing = await self.api.get_settings_activated()
+        except IthoWiFiNotFoundError:
+            self.supported = False
+            self.update_interval = None
+            return {}
+        except IthoWiFiConnectionError as err:
+            raise UpdateFailed(f"Connection error: {err}") from err
+        except IthoWiFiApiError as err:
+            # firmware before 3.4.0-beta2 answers "missing required parameter: index"
+            if "index" in str(err):
+                self.supported = False
+                self.update_interval = None
+                return {}
+            raise UpdateFailed(f"Settings list error: {err}") from err
+
+        previous = (self.data or {}).get("settings") or {}
+        settings: dict[int, dict[str, Any]] = {}
+        for item in listing.get("activated") or []:
+            index = item.get("index")
+            if index is None:
+                continue
+            index = int(index)
+            try:
+                settings[index] = await self.api.get_setting(index)
+            except (IthoWiFiConnectionError, IthoWiFiApiError) as err:
+                _LOGGER.debug("%s: setting %s not read: %s", self.name, index, err)
+                if index in previous:
+                    settings[index] = previous[index]
+                else:
+                    settings[index] = {"index": index, "label": item.get("label")}
+        return {"settings_api": int(listing.get("settings_api", 0) or 0), "settings": settings}
+
+    async def async_refresh_setting(self, index: int) -> None:
+        """Re-read one setting after a write and notify the entities."""
+        try:
+            value = await self.api.get_setting(index)
+        except (IthoWiFiConnectionError, IthoWiFiApiError):
+            return
+        data = dict(self.data or {})
+        settings = dict(data.get("settings") or {})
+        settings[index] = value
+        data["settings"] = settings
+        self.async_set_updated_data(data)
 
 
 def configured_kwh_meters(data: dict[str, Any] | None) -> dict[str, dict[str, Any]]:

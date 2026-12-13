@@ -244,6 +244,14 @@ class IthoWiFiApi:
         data = await self._request("GET", API_QUEUE)
         return data.get("queue", data)
 
+    async def get_settings_activated(self) -> dict[str, Any]:
+        """Settings API state and the indexes activated for writing, with labels (firmware 3.4.0-beta2).
+
+        Returns {"settings_api": 0|1, "length": n, "activated": [{"index", "label"}]}; older
+        firmware answers this call with a fail (missing index), raised as IthoWiFiApiError.
+        """
+        return await self._request("GET", API_SETTINGS)
+
     async def get_setting(self, index: int) -> dict[str, Any]:
         """Read a device setting by index."""
         return await self._request(
