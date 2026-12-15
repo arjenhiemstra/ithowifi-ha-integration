@@ -675,6 +675,7 @@ async def async_setup_entry(
     if rooms_coord is not None and rooms_coord.supported:
         known_rooms: set[str] = set()
         entities.append(IthoAutotempRoomWarningsSensor(rooms_coord, device_coord))
+        entities.append(IthoAutotempOverviewSensor(status_coord, rooms_coord, device_coord))
 
         @callback
         def _add_room_sensors() -> None:
@@ -1022,6 +1023,76 @@ class IthoAutotempRoomWarningsSensor(CoordinatorEntity[IthoAutotempRoomsCoordina
             "warnings": data.get("warnings") or [],
             "rooms": {str(r["letter"]): _room_valves(r) for r in autotemp_rooms(data)},
             "stale": data.get("stale"),
+        }
+
+
+# Status keys the Autotemp card draws (compared lower case, letters and digits only)
+_AUTOTEMP_OVERVIEW_KEYS = re.compile(
+    r"^(room\d+(temp|setp|power)|distributor\d+valve\d+|valvefailure|malfunctionvalve|heatsource|desiredpower|mode$|commspace)"
+)
+
+
+class IthoAutotempOverviewSensor(CoordinatorEntity[IthoStatusCoordinator], SensorEntity):
+    """Everything the Autotemp card draws in one entity: distributors, rooms and live values.
+
+    The state is the number of rooms. The attributes are not recorded.
+    """
+
+    _attr_has_entity_name = True
+    _attr_name = "System overview"
+    _attr_icon = "mdi:pipe-valve"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _unrecorded_attributes = frozenset({"distributors", "rooms", "values", "warnings"})
+
+    def __init__(
+        self,
+        coordinator: IthoStatusCoordinator,
+        rooms_coordinator: IthoAutotempRoomsCoordinator,
+        device_info_coordinator: IthoDeviceInfoCoordinator,
+    ) -> None:
+        super().__init__(coordinator)
+        self._rooms_coordinator = rooms_coordinator
+        self._device_info_coordinator = device_info_coordinator
+        hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
+        self._attr_unique_id = f"{hwid}_autotemp_overview"
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the room configuration as well as the status."""
+        await super().async_added_to_hass()
+        self.async_on_remove(self._rooms_coordinator.async_add_listener(self._handle_coordinator_update))
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Same device as the other entities of the add-on."""
+        return addon_device_info(self._device_info_coordinator.data, self.coordinator.api._host)
+
+    @property
+    def native_value(self) -> int | None:
+        """Number of rooms, None until the configuration has been read."""
+        data = self._rooms_coordinator.data or {}
+        if data.get("state") not in ("ok", "partial"):
+            return None
+        return len(autotemp_rooms(data))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Layout from the room configuration, live values from the status."""
+        data = self._rooms_coordinator.data or {}
+        status = (self.coordinator.data or {}).get("status") or {}
+        values = {
+            k: v
+            for k, v in status.items()
+            if _AUTOTEMP_OVERVIEW_KEYS.match(re.sub(r"[^a-z0-9]", "", str(k).lower()))
+        }
+        return {
+            "itho_key": "autotemp_overview",
+            "state": data.get("state"),
+            "product_version": data.get("product_version"),
+            "list_version": data.get("list_version"),
+            "distributors": data.get("distributors") or [],
+            "rooms": autotemp_rooms(data),
+            "warnings": data.get("warnings") or [],
+            "values": values,
         }
 
 

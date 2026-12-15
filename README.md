@@ -11,6 +11,7 @@ Home Assistant integration for the [IthoWiFi add-on](https://github.com/arjenhie
 - **Itho Spider thermostats** as climate entities (room temperature, setpoint, heating on/off). Discover the Spider on the add-on's RF devices page first (firmware 3.3.0 or newer); Home Assistant then offers it under **Settings** > **Repairs**, or select it in the options flow
 - **RF kWh meters** (Itho/Klimaatgarant, add-on with RF module, firmware 3.4.0 or newer): every meter configured on the add-on's kWh meters page becomes its own sub-device with an energy sensor per counter (total increasing, usable in the Energy dashboard) and a last-reply time
 - **Autotemp rooms** (firmware 3.4.0 or newer): every room the Autotemp has valves for becomes its own sub-device with temperature, setpoint and heating power, the valves as attributes, plus a **Room configuration warnings** diagnostic sensor on the add-on with the texts
+- **Autotemp overview card** (firmware 3.4.0 or newer): the integration ships the Lovelace card `custom:itho-autotemp-card`, the same system overview as the add-on's landing page (heat source, one manifold per distributor with its valves, the rooms with temperature, setpoint and heating power). An Autotemp with sub distributors shows all of them in one card. See [Autotemp card](#autotemp-card)
 - **Heat pump overview card** (WPU and air to water): the integration ships the Lovelace card `custom:itho-heatpump-card`, the same system overview as the add-on's landing page (source, heat pump, house and hot water tank with live values, mode and fault badges, refrigerant and energy tiles), drawn from the entities of the device. Add it from the card picker ("Itho heat pump") or in YAML, see [Heat pump card](#heat-pump-card)
 - **Heat pump mode, compressor and element**: a **Mode** sensor (Heating, Hot water, Cooling, ...) and **Compressor** and **Electric element** binary sensors, derived from the status like the landing page does
 - **Itho settings as numbers** (firmware 3.4.0-beta2 or newer): every setting index you activate under "Activate settings indexes" on the add-on (with the settings API on) becomes a number entity with the label, current value and range the unit reports. Writes go through the add-on, which checks the list and the range. Nothing to configure in Home Assistant, the add-on's list is the whitelist
@@ -36,6 +37,19 @@ tiles: true                             # optional, hide the refrigerant and ene
 ```
 
 The card reads the status sensors of the device, so keep them selected in the integration options (they are selected by default). Values the unit does not report are left out, the same way as on the add-on's landing page.
+
+## Autotemp card
+
+Also loaded by the integration itself. Pick **Itho Autotemp** from the card list, or add it in YAML:
+
+```yaml
+type: custom:itho-autotemp-card
+entity: sensor.itho_autotemp_system_overview   # optional, the first Autotemp is used otherwise
+title: Autotemp                                 # optional
+unused_valves: true                             # optional, false hides the valves that are not fitted
+```
+
+The card needs only the **System overview** diagnostic sensor of the add-on, which carries the distributors, the rooms and the live values as attributes (not recorded in the history). It does not depend on the sensor selection. A master Autotemp with sub distributors is one device: every distributor gets its own manifold row. The room names are the names given on the add-on's landing page.
 
 ## Requirements
 
