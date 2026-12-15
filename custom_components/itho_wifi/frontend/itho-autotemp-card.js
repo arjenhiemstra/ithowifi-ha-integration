@@ -5,7 +5,6 @@
  *   type: custom:itho-autotemp-card
  *   entity: sensor.<...>_system_overview     (optional, the first Autotemp is used otherwise)
  *   title: Autotemp                           (optional)
- *   unused_valves: true                       (optional, false hides valves that are not fitted)
  */
 (function () {
   'use strict';
@@ -51,7 +50,7 @@
     }
 
     setConfig(config) {
-      this._config = Object.assign({ unused_valves: true }, config || {});
+      this._config = Object.assign({}, config || {});
       this._last = null;
       if (this._hass) this._update();
     }
@@ -90,16 +89,18 @@
         var why = a.state === 'reading' ? 'Reading the room configuration...' : a.state === 'unsupported' ? 'The Autotemp does not answer room configuration requests.' : 'The room configuration has not been read yet.';
         return '<div class="empty">' + why + '</div>';
       }
-      var showUnused = this._config.unused_valves !== false;
       var sub = rooms.length + ' rooms, ' + dists.length + (dists.length === 1 ? ' distributor' : ' distributors');
       var o = '<div class="sub">' + sub + '</div>';
       if ((a.warnings || []).length) o += '<ul class="warn">' + a.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul>';
 
       // manifolds on top, below them the heat source with the room cards next to it
       var portW = 52, portGap = 6, portX0 = 110, manH = 118, manY0 = 4;
-      var W = Math.max(900, portX0 + 12 * (portW + portGap) + 30);
+      // ports after the last valve in use (fitted or linked to a room) on any distributor are left out
+      var nPorts = 1;
+      dists.forEach(function (d) { (d.valves || []).forEach(function (v, vi) { if (v.fitted || (v.rooms || []).length) nPorts = Math.max(nPorts, vi + 1); }); });
       var hsX = 20, hsW = 150, hsGap = 16, roomW = 166, roomH = 82, roomGap = 10;
       var roomsX = hsX + hsW + hsGap;
+      var W = Math.max(roomsX + 3 * (roomW + roomGap) + 10, portX0 + nPorts * (portW + portGap) + 30);
       var perRow = Math.max(1, Math.floor((W - roomsX - 10) / (roomW + roomGap)));
       var roomRows = rooms.length ? Math.ceil(rooms.length / perRow) : 0;
       var lowerY = manY0 + dists.length * manH + 24;
@@ -125,19 +126,19 @@
         o += '<text x="' + (retX + 8) + '" y="' + (lowerY - 6) + '" font-size="10" style="fill:#5b9bd5">return</text>';
       }
       dists.forEach(function (d, di) {
-        var y = manY0 + di * manH;
-        var manX1 = portX0 - 14, manX2 = portX0 + 12 * (portW + portGap) - portGap + 10;
+        // the master is at the bottom, next to the heat source, the sub distributors above it
+        var y = manY0 + (dists.length - 1 - di) * manH;
+        var manX1 = portX0 - 14, manX2 = portX0 + nPorts * (portW + portGap) - portGap + 10;
         var fail = val(['Valve failure distributor ' + d.n, 'Valve failure detection distributor ' + d.n, 'Malfunction valve detection dist ' + d.n, 'Malfunction valve detection distributor ' + d.n]);
         o += '<line x1="' + flowX + '" y1="' + (y + 40) + '" x2="' + manX1 + '" y2="' + (y + 40) + '" stroke="#d9534f" stroke-width="6"/>';
         o += '<line x1="' + retX + '" y1="' + (y + 62) + '" x2="' + manX1 + '" y2="' + (y + 62) + '" stroke="#5b9bd5" stroke-width="6"/>';
         o += '<rect x="' + manX1 + '" y="' + (y + 34) + '" width="' + (manX2 - manX1) + '" height="12" rx="4" fill="#d9534f"/>';
         o += '<rect x="' + manX1 + '" y="' + (y + 56) + '" width="' + (manX2 - manX1) + '" height="12" rx="4" fill="#5b9bd5"/>';
-        o += '<text x="' + (portX0 + 70) + '" y="' + (y + 24) + '" font-size="14" font-weight="bold">Distributor ' + esc(d.n) + ' (' + esc(d.name) + ')</text>';
-        if (fail !== undefined && Number(fail) !== 0)
-          o += '<text x="' + manX2 + '" y="' + (y + 24) + '" text-anchor="end" font-size="13" font-weight="bold" style="fill:#c62828">valve failure ' + esc(fail) + '</text>';
+        var failTxt = (fail !== undefined && Number(fail) !== 0) ? ' <tspan font-size="13" style="fill:#c62828">valve failure ' + esc(fail) + '</tspan>' : '';
+        o += '<text x="' + (portX0 + 70) + '" y="' + (y + 24) + '" font-size="14" font-weight="bold">Distributor ' + esc(d.n) + ' (' + esc(d.name) + ')' + failTxt + '</text>';
         (d.valves || []).forEach(function (v, vi) {
+          if (vi >= nPorts) return;
           var vr = v.rooms || [], used = v.fitted || vr.length;
-          if (!used && !showUnused) return;
           var x = portX0 + vi * (portW + portGap), py = y + 72;
           var live = val(['Distributor ' + d.n + ' valve ' + v.valve]);
           var tip = 'Distributor ' + d.n + ' valve ' + v.valve + ': ';

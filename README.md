@@ -46,10 +46,9 @@ Also loaded by the integration itself. Pick **Itho Autotemp** from the card list
 type: custom:itho-autotemp-card
 entity: sensor.itho_autotemp_system_overview   # optional, the first Autotemp is used otherwise
 title: Autotemp                                 # optional
-unused_valves: true                             # optional, false hides the valves that are not fitted
 ```
 
-The card needs only the **System overview** diagnostic sensor of the add-on, which carries the distributors, the rooms and the live values as attributes (not recorded in the history). It does not depend on the sensor selection. A master Autotemp with sub distributors is one device: every distributor gets its own manifold row. The room names are the names given on the add-on's landing page.
+The card needs only the **System overview** diagnostic sensor of the add-on, which carries the distributors, the rooms and the live values as attributes (not recorded in the history). It does not depend on the sensor selection. A master Autotemp with sub distributors is one device: every distributor gets its own manifold row. Valve positions after the last valve in use are left out, so a small system gives a narrow drawing. The room names are the names given on the add-on's landing page.
 
 ## Requirements
 
