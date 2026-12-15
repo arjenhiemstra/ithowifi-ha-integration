@@ -697,6 +697,7 @@ async def async_setup_entry(
         known_zones: set[int] = set()
         entities.append(IthoDemandFlowStatusSensor(zones_coord, device_coord))
         entities.append(IthoDemandFlowPlenumCo2Sensor(zones_coord, device_coord))
+        entities.append(IthoDemandFlowOverviewSensor(zones_coord, device_coord))
 
         @callback
         def _add_zone_sensors() -> None:
@@ -842,6 +843,49 @@ class IthoDemandFlowStatusSensor(CoordinatorEntity[IthoDemandFlowZonesCoordinato
             "exhaust_fan": d.get("exhaust_fan"),
             "supply_fan": d.get("supply_fan"),
             "co2_sum": d.get("co2_sum"),
+        }
+
+
+class IthoDemandFlowOverviewSensor(CoordinatorEntity[IthoDemandFlowZonesCoordinator], SensorEntity):
+    """Everything the DemandFlow card draws in one entity. The state is the number of zones with values."""
+
+    _attr_has_entity_name = True
+    _attr_name = "System overview"
+    _attr_icon = "mdi:pipe-valve"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _unrecorded_attributes = frozenset({"zones", "status", "setting", "fault", "exhaust_fan", "supply_fan", "plenum_co2", "co2_sum"})
+
+    def __init__(self, coordinator: IthoDemandFlowZonesCoordinator, device_info_coordinator: IthoDeviceInfoCoordinator) -> None:
+        super().__init__(coordinator)
+        self._device_info_coordinator = device_info_coordinator
+        hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
+        self._attr_unique_id = f"{hwid}_demandflow_overview"
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        return addon_device_info(self._device_info_coordinator.data, self.coordinator.api._host)
+
+    @property
+    def native_value(self) -> int | None:
+        if not self.coordinator.data:
+            return None
+        return len(demandflow_zones(self.coordinator.data))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        d = self.coordinator.data or {}
+        text = lambda k: d.get(f"{k}_text") if d.get(f"{k}_text") is not None else d.get(k)  # noqa: E731
+        return {
+            "itho_key": "demandflow_overview",
+            "status": text("status"),
+            "setting": text("setting"),
+            "fault": text("fault"),
+            "fault_code": d.get("fault"),
+            "exhaust_fan": d.get("exhaust_fan"),
+            "supply_fan": d.get("supply_fan"),
+            "plenum_co2": d.get("plenum_co2"),
+            "co2_sum": d.get("co2_sum"),
+            "zones": demandflow_zones(d, with_values=False),
         }
 
 

@@ -38,7 +38,7 @@ HEATPUMP_ONLY_SUFFIXES = ("wpu_fault", "wpu_current_fault", "wpu_mode", "wpu_com
 WPU_CONTROL_SUFFIXES = ("wpu_outside_temp", "wpu_low_tariff", "wpu_block_heating", "wpu_block_cooling")
 # A trailing "*" matches every unique id with that prefix (the room sub-devices).
 AUTOTEMP_ONLY_SUFFIXES = ("autotemp_room_warnings", "autotemp_overview", "autotemp_room_*")
-DEMANDFLOW_ONLY_SUFFIXES = ("demandflow_status", "demandflow_plenum_co2", "demandflow_zone_*")
+DEMANDFLOW_ONLY_SUFFIXES = ("demandflow_status", "demandflow_plenum_co2", "demandflow_overview", "demandflow_zone_*")
 FAN_ONLY_SUFFIXES = (
     "fan",
     "fan_demand",
@@ -82,7 +82,7 @@ PLATFORMS: list[Platform] = [
 
 
 FRONTEND_URL = "/itho_wifi_frontend"
-FRONTEND_FILES = ("itho-heatpump-card.js", "itho-autotemp-card.js", "itho-hru-card.js")
+FRONTEND_FILES = ("itho-heatpump-card.js", "itho-autotemp-card.js", "itho-hru-card.js", "itho-demandflow-card.js")
 
 
 async def _async_register_frontend(hass: HomeAssistant) -> None:

@@ -13,6 +13,7 @@ Home Assistant integration for the [IthoWiFi add-on](https://github.com/arjenhie
 - **Autotemp rooms** (firmware 3.4.0 or newer): every room the Autotemp has valves for becomes its own sub-device with temperature, setpoint and heating power, the valves as attributes, plus a **Room configuration warnings** diagnostic sensor on the add-on with the texts
 - **Autotemp overview card** (firmware 3.4.0 or newer): the integration ships the Lovelace card `custom:itho-autotemp-card`, the same system overview as the add-on's landing page (heat source, one manifold per distributor with its valves, the rooms with temperature, setpoint and heating power). An Autotemp with sub distributors shows all of them in one card. See [Autotemp card](#autotemp-card)
 - **HRU overview card**: the integration ships the Lovelace card `custom:itho-hru-card` for heat recovery units, the same system overview as the add-on's landing page (heat exchanger, the four air flows with their temperatures, fans, bypass, frost valve, calculated heat recovery). See [HRU card](#hru-card)
+- **DemandFlow / QualityFlow overview card** (firmware 3.4.0-beta3 or newer): the Lovelace card `custom:itho-demandflow-card`, the same system overview as the add-on's landing page (fan unit, plenum, the twelve valves and their rooms with CO2, airflow and humidity). See [DemandFlow card](#demandflow-card)
 - **Heat pump overview card** (WPU and air to water): the integration ships the Lovelace card `custom:itho-heatpump-card`, the same system overview as the add-on's landing page (source, heat pump, house and hot water tank with live values, mode and fault badges, refrigerant and energy tiles), drawn from the entities of the device. Add it from the card picker ("Itho heat pump") or in YAML, see [Heat pump card](#heat-pump-card)
 - **Heat pump mode, compressor and element**: a **Mode** sensor (Heating, Hot water, Cooling, ...) and **Compressor** and **Electric element** binary sensors, derived from the status like the landing page does
 - **Itho settings as numbers** (firmware 3.4.0-beta2 or newer): every setting index you activate under "Activate settings indexes" on the add-on (with the settings API on) becomes a number entity with the label, current value and range the unit reports. Writes go through the add-on, which checks the list and the range. Nothing to configure in Home Assistant, the add-on's list is the whitelist
@@ -63,6 +64,19 @@ tiles: true                                    # optional, false hides the tiles
 ```
 
 The card needs only the **System overview** diagnostic sensor of the add-on (values as attributes, not recorded in the history), so it does not depend on the sensor selection. Parts the unit does not report are left out. The heat recovery percentage is calculated from the outdoor, supply and extract temperatures and is shown only with the bypass closed and at least 3 degrees between inside and outside.
+
+## DemandFlow card
+
+Also loaded by the integration itself. Pick **Itho DemandFlow / QualityFlow** from the card list, or add it in YAML:
+
+```yaml
+type: custom:itho-demandflow-card
+entity: sensor.itho_demandflow_system_overview   # optional, the first DemandFlow is used otherwise
+title: DemandFlow / QualityFlow                   # optional
+unused_zones: true                                # optional, false hides the zones without values
+```
+
+The card needs only the **System overview** diagnostic sensor of the add-on (zones and values as attributes, not recorded in the history). Zone names are the names given on the add-on's landing page, or the unit's own zone names. The CO2 value is green below 800 ppm, orange below 1200 ppm and red above.
 
 ## Requirements
 
