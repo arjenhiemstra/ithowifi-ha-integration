@@ -65,6 +65,8 @@ tiles: true                                    # optional, false hides the tiles
 
 The card needs only the **System overview** diagnostic sensor of the add-on (values as attributes, not recorded in the history), so it does not depend on the sensor selection. Parts the unit does not report are left out. The heat recovery percentage is calculated from the outdoor, supply and extract temperatures and is shown only with the bypass closed and at least 3 degrees between inside and outside.
 
+A heat recovery unit the add-on reaches over RF only (RF standalone: HRU 400, Orcon heat recovery units) gets the same card, drawn from the RF status of the chosen RF source. The sensor is created when that source reports a supply temperature; reload the integration when the unit was not heard yet at startup.
+
 ## DemandFlow card
 
 Also loaded by the integration itself. Pick **Itho DemandFlow / QualityFlow** from the card list, or add it in YAML:

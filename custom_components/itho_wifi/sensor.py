@@ -670,7 +670,11 @@ async def async_setup_entry(
         entities.append(IthoWpuCurrentFaultSensor(faults_coord, device_coord))
 
     # Heat recovery unit: one sensor with the values of the system overview card
-    if is_hru_device((device_coord.data or {}).get("itho_devtype")):
+    # In RF standalone mode the source is a heat recovery unit when it reports a supply temperature
+    # (HRU 400, Orcon WTW)
+    if is_hru_device((device_coord.data or {}).get("itho_devtype")) or (
+        status_coord.rf_standalone and _rf_is_hru((status_coord.data or {}).get("status"))
+    ):
         entities.append(IthoHruOverviewSensor(status_coord, device_coord))
 
     # Autotemp: one sub-device per room (thermostat A to L) with the room values from
@@ -1131,6 +1135,14 @@ _HRU_OVERVIEW_KEYS = frozenset({
 })
 
 
+def _rf_is_hru(status: dict[str, Any] | None) -> bool:
+    """True when RF status values hold a numeric supply temperature."""
+    for k, v in (status or {}).items():
+        if re.sub(r"[^a-z0-9]", "", str(k).lower()) == "supplytempc":
+            return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return False
+
+
 class IthoHruOverviewSensor(IthoEntity, SensorEntity):
     """Everything the HRU card draws in one entity. The state is the number of values, the values are not recorded."""
 
@@ -1150,6 +1162,9 @@ class IthoHruOverviewSensor(IthoEntity, SensorEntity):
 
     def _values(self) -> dict[str, Any]:
         status = (self.coordinator.data or {}).get("status") or {}
+        if self.coordinator.rf_standalone:
+            # RF status: a short fixed list, the card translates it
+            return dict(status)
         return {
             k: v
             for k, v in status.items()
@@ -1166,7 +1181,11 @@ class IthoHruOverviewSensor(IthoEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """The values of the drawing, keyed by the add-on's status key."""
-        return {"itho_key": "hru_overview", "values": self._values()}
+        return {
+            "itho_key": "hru_overview",
+            "source": "rf" if self.coordinator.rf_standalone else "i2c",
+            "values": self._values(),
+        }
 
 
 # Status keys the Autotemp card draws (compared lower case, letters and digits only)

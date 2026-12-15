@@ -57,8 +57,49 @@
     rh: ['Highest received RH value (%RH)', 'Highest measured RH (%)', 'Max. RH level (%)'],
     aq: ['Air Quality (%)'],
     timer: ['Remaining override timer (Sec)'],
-    fault: ['Global fault code', 'Error number', 'Error']
+    fault: ['Global fault code', 'Error number', 'Error'],
+    // only filled from RF, see hruFromRf()
+    supPct: ['Supply fan (%)'],
+    exhPct: ['Exhaust fan (%)'],
+    rfCo2: ['CO2 (ppm)'],
+    rhIn: ['Indoor humidity (%)'],
+    rhOut: ['Outdoor humidity (%)'],
+    preHeat: ['Pre heater (%)'],
+    postHeat: ['Post heater (%)'],
+    rfFault: ['RF internal fault'],
+    filterDirty: ['RF filter dirty']
   };
+
+  // The status a heat recovery unit sends over RF (HRU 400, Orcon WTW), translated to keys of hruKeys.
+  // Returns null when the values are not those of a heat recovery unit (no supply temperature).
+  function hruFromRf(d) {
+    var x = {};
+    Object.keys(d || {}).forEach(function (k) { x[String(k).toLowerCase().replace(/[^a-z0-9]/g, '')] = d[k]; });
+    // a percentage is "... (%)" in the full labels and "..._perc" in the normalized ones
+    var n = function (k) { var v = x[k] !== undefined ? x[k] : x[k.replace(/perc$/, '')]; if (v === undefined || v === null || v === '' || isNaN(Number(v))) return undefined; return Number(v); };
+    var outdoor = n('outdoortempc'), supply = n('supplytempc'), indoor = n('indoortempc'), exhaust = n('exhausttempc');
+    if (supply === undefined || (outdoor === undefined && exhaust === undefined && indoor === undefined)) return null;
+    var exhPct = n('exhfanspeedperc'), supPct = n('infanspeedperc'), spd = n('speedstatus');
+    var supFlow = n('inflowlsec'), exhFlow = n('exhflowlsec'), rem = n('remainingtimemin');
+    var o = {
+      'Outdoor temp (°C)': outdoor, 'Supply temp (°C)': supply,
+      'Temperature of the extracted air (°C)': indoor, 'Air discharge temperature (°C)': exhaust,
+      // Itho units send 0 as fan speed in the long status, the real speed is in the short one
+      'Requested speed (%)': exhPct ? exhPct : supPct ? supPct : spd,
+      'Supply fan (%)': supPct ? supPct : undefined, 'Exhaust fan (%)': exhPct ? exhPct : undefined,
+      // l/s to m3/h
+      'The flow of the inflated air (M3/h)': supFlow === undefined ? undefined : supFlow * 3.6,
+      'The flow of the blown air (m3/h)': exhFlow === undefined ? undefined : exhFlow * 3.6,
+      'Current bypass share (%)': n('bypassposperc'),
+      'Remaining override timer (Sec)': rem ? rem * 60 : undefined,
+      'Air Quality (%)': n('airqualityperc'), 'CO2 (ppm)': n('co2levelppm'),
+      'Indoor humidity (%)': n('indoorhumidityperc'), 'Outdoor humidity (%)': n('outdoorhumidityperc'),
+      'Pre heater (%)': n('preheatperc'), 'Post heater (%)': n('postheatperc'),
+      'Frost status': n('frostcycle'), 'RF internal fault': n('internalfault'), 'RF filter dirty': n('filterdirty')
+    };
+    Object.keys(o).forEach(function (k) { if (o[k] === undefined) delete o[k]; });
+    return o;
+  }
 
   // status: object with the status keys. Returns { any, pills, svg, tiles } as HTML strings.
   function hruBuild(status) {
@@ -81,16 +122,16 @@
     var outdoor = num('outdoor'), supply = num('supply'), extract = num('extract'), exhaust = num('exhaust');
     var supRpm = num('supRpm'), exhRpm = num('exhRpm'), rpm = num('rpm'), supFlow = num('supFlow'), exhFlow = num('exhFlow');
     var speed = num('speed'), bypassPct = num('bypassPct'), bypassPos = num('bypassPos'), frost = num('frost'), frostValve = num('frostValve');
-    var timer = num('timer'), fault = num('fault');
+    var timer = num('timer'), fault = num('fault'), supPct = num('supPct'), exhPct = num('exhPct');
     var any = [outdoor, supply, extract, exhaust, supRpm, exhRpm, rpm, speed].some(function (v) { return v !== undefined; });
     var bypassKnown = bypassPct !== undefined || bypassPos !== undefined;
     var bypassOpen = (bypassPct || 0) > 0 || (bypassPos || 0) > 0;
     // fan activity: rpm when known, else the requested speed
-    var supAct = supRpm !== undefined ? supRpm : rpm !== undefined ? rpm : supFlow !== undefined ? supFlow : speed;
-    var exhAct = exhRpm !== undefined ? exhRpm : rpm !== undefined ? rpm : exhFlow !== undefined ? exhFlow : speed;
+    var supAct = supRpm !== undefined ? supRpm : rpm !== undefined ? rpm : supFlow !== undefined ? supFlow : supPct !== undefined ? supPct : speed;
+    var exhAct = exhRpm !== undefined ? exhRpm : rpm !== undefined ? rpm : exhFlow !== undefined ? exhFlow : exhPct !== undefined ? exhPct : speed;
     var supOn = supAct === undefined || supAct > 0, exhOn = exhAct === undefined || exhAct > 0;
     var dur = function (rpmVal) { return rpmVal === undefined ? 2 : Math.max(0.5, Math.min(4, 3000 / Math.max(rpmVal, 1))); };
-    var fanLabel = function (r, f) { return r !== undefined ? Math.round(r) + ' rpm' : f !== undefined ? Math.round(f) + ' m3/h' : rpm !== undefined ? Math.round(rpm) + ' rpm' : ''; };
+    var fanLabel = function (r, f, p) { return r !== undefined ? Math.round(r) + ' rpm' : f !== undefined ? Math.round(f) + ' m3/h' : rpm !== undefined ? Math.round(rpm) + ' rpm' : p !== undefined ? Math.round(p) + ' %' : ''; };
     // heat recovery of the supply side, only with a meaningful temperature difference and the bypass closed
     var rec;
     if (outdoor !== undefined && supply !== undefined && extract !== undefined && Math.abs(extract - outdoor) >= 3 && !bypassOpen) {
@@ -104,6 +145,8 @@
     if (bypassOpen) pills += '<span class="hru-pill warm">Bypass open</span>';
     if (frost) pills += '<span class="hru-pill on">Frost protection</span>';
     if (fault) pills += '<span class="hru-pill alert">Fault ' + esc(fault) + '</span>';
+    if (num('rfFault')) pills += '<span class="hru-pill alert">Internal fault</span>';
+    if (num('filterDirty')) pills += '<span class="hru-pill warm">Filter dirty</span>';
 
     var cold = '#3b82c4', coldBg = '#bcd7ee', warm = '#d9534f', warmBg = '#f2c4b3', off = '#bbb', offBg = '#e6e6e6';
     var o = '<svg class="hru-svg" viewBox="0 0 760 320" xmlns="http://www.w3.org/2000/svg">';
@@ -133,8 +176,8 @@
       if (label) f += '<text x="' + cx + '" y="73" text-anchor="middle" font-size="12">' + label + '</text>';
       return f;
     };
-    o += fan(505, supOn, supAct === speed ? undefined : supAct, 'supply fan', fanLabel(supRpm, supFlow));
-    o += fan(255, exhOn, exhAct === speed ? undefined : exhAct, 'exhaust fan', fanLabel(exhRpm, exhFlow));
+    o += fan(505, supOn, supAct === speed ? undefined : supAct, 'supply fan', fanLabel(supRpm, supFlow, supPct));
+    o += fan(255, exhOn, exhAct === speed ? undefined : exhAct, 'exhaust fan', fanLabel(exhRpm, exhFlow, exhPct));
     // frost valve on the outdoor air inlet
     if (frostValve !== undefined || frost !== undefined) {
       o += '<rect x="186" y="220" width="16" height="24" rx="3" fill="' + (frost ? '#bfdbfe' : '#fff') + '" stroke="' + cold + '" stroke-width="1.5"/>';
@@ -155,6 +198,10 @@
     var tiles = tile('Room temperature', room === undefined ? undefined : r1(room), '°C') + tile('Highest CO2', co2 ? Math.round(co2) : undefined, 'ppm') +
       tile('Highest humidity', rh ? Math.round(rh) : undefined, '%') + tile('Air quality', aq === undefined ? undefined : Math.round(aq), '%') +
       tile('Balance', balance === undefined ? undefined : Math.round(balance), '%') + tile('Filter counter', filter === undefined ? undefined : Math.round(filter), '');
+    var rfCo2 = num('rfCo2'), rhIn = num('rhIn'), rhOut = num('rhOut'), preHeat = num('preHeat'), postHeat = num('postHeat');
+    tiles += tile('CO2', rfCo2 ? Math.round(rfCo2) : undefined, 'ppm') + tile('Indoor humidity', rhIn === undefined ? undefined : Math.round(rhIn), '%') +
+      tile('Outdoor humidity', rhOut === undefined ? undefined : Math.round(rhOut), '%') +
+      tile('Pre heater', preHeat === undefined ? undefined : Math.round(preHeat), '%') + tile('Post heater', postHeat === undefined ? undefined : Math.round(postHeat), '%');
     return { any: any, pills: pills, svg: o, tiles: tiles };
   }
 
@@ -204,7 +251,10 @@
           '</h2><span id="pills" style="display:contents"></span></div><div id="empty" class="empty"></div><div id="draw"></div><div id="tiles" class="hru-tiles"></div></ha-card>';
         this._svg = null;
       }
-      var r = hruBuild(st && st.attributes ? st.attributes.values : {});
+      var vals = st && st.attributes ? st.attributes.values : {};
+      // a unit heard over RF (HRU 400, Orcon WTW) reports other keys
+      if (st && st.attributes && st.attributes.source === 'rf') vals = hruFromRf(vals) || {};
+      var r = hruBuild(vals);
       var empty = root.getElementById('empty');
       empty.textContent = r.any ? '' : !st ? (id ? 'Entity ' + id + ' not found.' : 'No IthoWiFi heat recovery unit found. Set entity in the card configuration.') : 'No values from the unit yet.';
       empty.style.display = r.any ? 'none' : '';

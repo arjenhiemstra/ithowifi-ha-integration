@@ -142,7 +142,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         stale += HEATPUMP_ONLY_SUFFIXES
     if not is_autotemp_device(devtype):
         stale += AUTOTEMP_ONLY_SUFFIXES
-    if not is_hru_device(devtype):
+    if not is_hru_device(devtype) and device_coordinator.data.get("itho_rf_standalone", 0) != 1:
         stale += ("hru_overview",)
     if not is_demandflow_device(devtype):
         stale += DEMANDFLOW_ONLY_SUFFIXES
