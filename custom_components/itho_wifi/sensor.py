@@ -668,6 +668,10 @@ async def async_setup_entry(
     if faults_coord is not None and faults_coord.supported:
         entities.append(IthoWpuCurrentFaultSensor(faults_coord, device_coord))
 
+    # Heat recovery unit: one sensor with the values of the system overview card
+    if "HRU" in str((device_coord.data or {}).get("itho_devtype") or ""):
+        entities.append(IthoHruOverviewSensor(status_coord, device_coord))
+
     # Autotemp: one sub-device per room (thermostat A to L) with the room values from
     # the status, plus a warnings sensor on the add-on. Rooms appear once the add-on
     # has read the configuration from the unit.
@@ -1024,6 +1028,100 @@ class IthoAutotempRoomWarningsSensor(CoordinatorEntity[IthoAutotempRoomsCoordina
             "rooms": {str(r["letter"]): _room_valves(r) for r in autotemp_rooms(data)},
             "stale": data.get("stale"),
         }
+
+
+# Status keys the HRU card draws (lower case, letters and digits only); the key table of itho-hru-card.js
+_HRU_OVERVIEW_KEYS = frozenset({
+    "actualspeedrpm",
+    "airdischargetemperaturec",
+    "airfiltercounter",
+    "airquality",
+    "balance",
+    "bypassposition",
+    "bypasspositionpulse",
+    "currentbypassshare",
+    "drainactualrpm",
+    "drainfanspeedrpm",
+    "error",
+    "errornumber",
+    "exhaustfanactualrpm",
+    "exhaustfanrpm",
+    "exhausttempc",
+    "filterusecounterhour",
+    "frostblock",
+    "frostlock",
+    "froststatus",
+    "globalfaultcode",
+    "highestmeasuredco2ppm",
+    "highestmeasuredrh",
+    "highestreceivedco2valueppm",
+    "highestreceivedrhvaluerh",
+    "inlettemperaturec",
+    "maxco2levelppm",
+    "maxrhlevel",
+    "measuredoutsidetemperaturec",
+    "numberofstepsthefrostvalveisopensteps",
+    "outdoortempc",
+    "outsidetemperaturec",
+    "percentagethatthebypassvalveisopen",
+    "positionoffrostvalve",
+    "relativefanspeed",
+    "remainingoverridetimersec",
+    "requestedfanspeed",
+    "requestedspeed",
+    "roomtempc",
+    "rpmofthemotorrpm",
+    "supplyactualrpm",
+    "supplyfanactualrpm",
+    "supplyfanrpm",
+    "supplyfanspeedrpm",
+    "supplytempc",
+    "temperatureoftheblownoutairofthehousec",
+    "temperatureoftheextractedairc",
+    "tempofexhaustairc",
+    "tempofsupplyairc",
+    "theflowoftheblownairm3h",
+    "theflowoftheinflatedairm3h",
+    "ventilationsetpoint",
+})
+
+
+class IthoHruOverviewSensor(IthoEntity, SensorEntity):
+    """Everything the HRU card draws in one entity. The state is the number of values, the values are not recorded."""
+
+    _attr_name = "System overview"
+    _attr_icon = "mdi:hvac"
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _unrecorded_attributes = frozenset({"values"})
+
+    def __init__(
+        self,
+        coordinator: IthoStatusCoordinator,
+        device_info_coordinator: IthoDeviceInfoCoordinator,
+    ) -> None:
+        super().__init__(coordinator, device_info_coordinator)
+        hwid = (device_info_coordinator.data or {}).get("add-on_hwid", "itho")
+        self._attr_unique_id = f"{hwid}_hru_overview"
+
+    def _values(self) -> dict[str, Any]:
+        status = (self.coordinator.data or {}).get("status") or {}
+        return {
+            k: v
+            for k, v in status.items()
+            if re.sub(r"[^a-z0-9]", "", str(k).lower()) in _HRU_OVERVIEW_KEYS
+        }
+
+    @property
+    def native_value(self) -> int | None:
+        """Number of values the unit reports for the overview."""
+        if self.coordinator.data is None:
+            return None
+        return len(self._values())
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """The values of the drawing, keyed by the add-on's status key."""
+        return {"itho_key": "hru_overview", "values": self._values()}
 
 
 # Status keys the Autotemp card draws (compared lower case, letters and digits only)

@@ -82,7 +82,7 @@ PLATFORMS: list[Platform] = [
 
 
 FRONTEND_URL = "/itho_wifi_frontend"
-FRONTEND_FILES = ("itho-heatpump-card.js", "itho-autotemp-card.js")
+FRONTEND_FILES = ("itho-heatpump-card.js", "itho-autotemp-card.js", "itho-hru-card.js")
 
 
 async def _async_register_frontend(hass: HomeAssistant) -> None:
@@ -141,6 +141,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         stale += HEATPUMP_ONLY_SUFFIXES
     if not is_autotemp_device(devtype):
         stale += AUTOTEMP_ONLY_SUFFIXES
+    if "HRU" not in str(devtype or ""):
+        stale += ("hru_overview",)
     if not is_demandflow_device(devtype):
         stale += DEMANDFLOW_ONLY_SUFFIXES
     if not is_heatpump_device(devtype) or not entry.options.get(CONF_WPU_CONTROLS, False):

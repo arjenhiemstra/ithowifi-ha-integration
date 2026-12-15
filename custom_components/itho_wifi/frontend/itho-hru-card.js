@@ -1,0 +1,229 @@
+/* Itho HRU card: the system overview of the add-on's landing page for a heat recovery unit (heat
+ * exchanger, the four air flows with their temperatures, fans, bypass, frost valve and tiles), drawn
+ * from the "System overview" sensor of the IthoWiFi device. Served by the itho_wifi integration.
+ *
+ *   type: custom:itho-hru-card
+ *   entity: sensor.<...>_system_overview   (optional, the first heat recovery unit is used otherwise)
+ *   title: Heat recovery unit              (optional)
+ *   tiles: true                            (optional, false hides the tiles below the drawing)
+ */
+(function () {
+  'use strict';
+
+  var STYLE = [
+    'ha-card { padding: 12px 16px 16px; }',
+    '.hd { display: flex; flex-wrap: wrap; align-items: center; gap: .5em .8em; margin-bottom: .4em; }',
+    '.hd h2 { margin: 0; font-size: 1.5em; font-weight: 300; }',
+    '.empty { color: var(--secondary-text-color); padding: 1em 0; }',
+    '.hru-pill { display: inline-block; padding: .15em .8em; border-radius: 1em; background: #e5e7eb; color: #222; font-weight: 600; font-size: .9em; }',
+    '.hru-pill.on { background: #bfdbfe; } .hru-pill.warm { background: #fde68a; } .hru-pill.alert { background: #fca5a5; }',
+    '.hru-svg { width: 100%; height: auto; display: block; max-width: 760px; margin: 0 auto; }',
+    '.hru-svg text { font-family: inherit; fill: var(--primary-text-color); }',
+    '.hru-svg .hru-lbl { font-size: 11px; fill: var(--secondary-text-color); }',
+    '.hru-svg .hru-dark { fill: #333; }',
+    '.hru-out { fill: #3b82c4; fill-opacity: .1; } .hru-in { fill: #e8943a; fill-opacity: .12; }',
+    '.hru-unit { fill: #888; fill-opacity: .1; stroke: #888; }',
+    '.hru-hx { fill: #fff; stroke: #555; stroke-width: 2; }',
+    '.hru-fanc { fill: #fff; stroke: #555; stroke-width: 2; } .hru-blade { fill: #555; }',
+    '@keyframes hruflow { to { stroke-dashoffset: -24; } }',
+    '.hru-flow { animation: hruflow 1.2s linear infinite; }',
+    '.hru-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; margin-top: 10px; }',
+    '.hru-tile { border: 1px solid var(--divider-color, #e3e3e3); border-radius: 8px; padding: 8px 10px; }',
+    '.hru-tile .k { font-size: .78em; color: var(--secondary-text-color); } .hru-tile .v { font-size: 1.25em; font-weight: 600; } .hru-tile small { font-weight: 400; color: var(--secondary-text-color); font-size: .7em; margin-left: .25em; }'
+  ].join('\n');
+
+  // ---- HRU system overview: heat exchanger, four air flows, fans, bypass. Shared by the add-on's landing page
+  // and the Home Assistant card (keep both copies the same). Keys are status labels; api_normalize names match
+  // too because everything but letters and digits is dropped before comparing.
+  var hruKeys = {
+    outdoor: ['Outdoor temp (°C)', 'Measured outside temperature (°C)', 'Outside temperature (°C)'],
+    supply: ['Supply temp (°C)', 'Temp of supply air (°C)', 'Inlet temperature (°C)'],
+    extract: ['Exhaust temp (°C)', 'Temp of exhaust air (°C)', 'Temperature of the extracted air (°C)'],
+    exhaust: ['Temperature of the blown out air of the house (°C)', 'Air discharge temperature (°C)'],
+    room: ['Room temp (°C)'],
+    supRpm: ['Supply fan actual (RPM)', 'Supply actual (rpm)', 'Supply fan (RPM)', 'Supply fan speed (rpm)'],
+    exhRpm: ['Exhaust fan actual (RPM)', 'Drain actual (rpm)', 'Exhaust fan (RPM)', 'Drain fan speed (rpm)'],
+    rpm: ['RPM of the motor (rpm)', 'Actual speed (rpm)'],
+    supFlow: ['The flow of the inflated air (M3/h)'],
+    exhFlow: ['The flow of the blown air (m3/h)'],
+    speed: ['Requested fanspeed (%)', 'Requested speed (%)', 'Relative fanspeed (%)', 'Ventilation setpoint (%)'],
+    balance: ['Balance (%)'],
+    bypassPct: ['Percentage that the bypass valve is open (%)', 'Current bypass share (%)'],
+    bypassPos: ['Bypass position', 'Bypass position (pulse)'],
+    frost: ['Frost block', 'Frost lock', 'Frost status'],
+    frostValve: ['Position of frost valve (%)', 'Number of steps the frost valve is open (steps)'],
+    filter: ['Airfilter counter', 'Air filter counter', 'Filter use counter (hour)'],
+    co2: ['Highest received CO2 value (Ppm)', 'Highest measured CO2 (ppm)', 'Max. CO2 level (ppm)'],
+    rh: ['Highest received RH value (%RH)', 'Highest measured RH (%)', 'Max. RH level (%)'],
+    aq: ['Air Quality (%)'],
+    timer: ['Remaining override timer (Sec)'],
+    fault: ['Global fault code', 'Error number', 'Error']
+  };
+
+  // status: object with the status keys. Returns { any, pills, svg, tiles } as HTML strings.
+  function hruBuild(status) {
+    var norm = function (k) { return String(k).toLowerCase().replace(/[^a-z0-9]/g, ''); };
+    var esc = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); };
+    var x = {};
+    Object.keys(status || {}).forEach(function (k) { x[norm(k)] = status[k]; });
+    var num = function (name) {
+      var keys = hruKeys[name];
+      for (var i = 0; i < keys.length; i++) {
+        var v = x[norm(keys[i])];
+        if (v === undefined || v === null || v === '' || v === 'not available') continue;
+        var n = Number(v);
+        if (!isNaN(n)) return n;
+      }
+      return undefined;
+    };
+    var r1 = function (n) { return Math.round(n * 10) / 10; };
+    var temp = function (n) { return n === undefined ? '' : r1(n) + ' °C'; };
+    var outdoor = num('outdoor'), supply = num('supply'), extract = num('extract'), exhaust = num('exhaust');
+    var supRpm = num('supRpm'), exhRpm = num('exhRpm'), rpm = num('rpm'), supFlow = num('supFlow'), exhFlow = num('exhFlow');
+    var speed = num('speed'), bypassPct = num('bypassPct'), bypassPos = num('bypassPos'), frost = num('frost'), frostValve = num('frostValve');
+    var timer = num('timer'), fault = num('fault');
+    var any = [outdoor, supply, extract, exhaust, supRpm, exhRpm, rpm, speed].some(function (v) { return v !== undefined; });
+    var bypassKnown = bypassPct !== undefined || bypassPos !== undefined;
+    var bypassOpen = (bypassPct || 0) > 0 || (bypassPos || 0) > 0;
+    // fan activity: rpm when known, else the requested speed
+    var supAct = supRpm !== undefined ? supRpm : rpm !== undefined ? rpm : supFlow !== undefined ? supFlow : speed;
+    var exhAct = exhRpm !== undefined ? exhRpm : rpm !== undefined ? rpm : exhFlow !== undefined ? exhFlow : speed;
+    var supOn = supAct === undefined || supAct > 0, exhOn = exhAct === undefined || exhAct > 0;
+    var dur = function (rpmVal) { return rpmVal === undefined ? 2 : Math.max(0.5, Math.min(4, 3000 / Math.max(rpmVal, 1))); };
+    var fanLabel = function (r, f) { return r !== undefined ? Math.round(r) + ' rpm' : f !== undefined ? Math.round(f) + ' m3/h' : rpm !== undefined ? Math.round(rpm) + ' rpm' : ''; };
+    // heat recovery of the supply side, only with a meaningful temperature difference and the bypass closed
+    var rec;
+    if (outdoor !== undefined && supply !== undefined && extract !== undefined && Math.abs(extract - outdoor) >= 3 && !bypassOpen) {
+      rec = Math.round((supply - outdoor) / (extract - outdoor) * 100);
+      if (rec < 0 || rec > 100) rec = undefined;
+    }
+
+    var pills = '';
+    if (speed !== undefined) pills += '<span class="hru-pill on">Speed ' + Math.round(speed) + ' %</span>';
+    if (timer) pills += '<span class="hru-pill warm">Timer ' + (timer >= 90 ? Math.round(timer / 60) + ' min' : Math.round(timer) + ' s') + '</span>';
+    if (bypassOpen) pills += '<span class="hru-pill warm">Bypass open</span>';
+    if (frost) pills += '<span class="hru-pill on">Frost protection</span>';
+    if (fault) pills += '<span class="hru-pill alert">Fault ' + esc(fault) + '</span>';
+
+    var cold = '#3b82c4', coldBg = '#bcd7ee', warm = '#d9534f', warmBg = '#f2c4b3', off = '#bbb', offBg = '#e6e6e6';
+    var o = '<svg class="hru-svg" viewBox="0 0 760 320" xmlns="http://www.w3.org/2000/svg">';
+    o += '<rect class="hru-out" x="4" y="8" width="170" height="304" rx="10"/><text x="16" y="30" font-size="13" font-weight="bold">Outside</text>';
+    o += '<rect class="hru-in" x="586" y="8" width="170" height="304" rx="10"/><text x="598" y="30" font-size="13" font-weight="bold">House</text>';
+    o += '<rect class="hru-unit" x="214" y="30" width="332" height="264" rx="12"/>';
+    // fresh air: bottom left to top right. Extract air: bottom right to top left. With the bypass open the
+    // extract air passes under the exchanger instead of through it.
+    var fresh = 'M40 232 H300 L460 98 H720', used = bypassOpen ? 'M720 232 H510 C510 286 250 286 250 232 L250 98 H40' : 'M720 232 H460 L300 98 H40';
+    o += '<path d="' + fresh + '" fill="none" stroke="' + (supOn ? coldBg : offBg) + '" stroke-width="18" stroke-linejoin="round"/>';
+    o += '<path d="' + used + '" fill="none" stroke="' + (exhOn ? warmBg : offBg) + '" stroke-width="18" stroke-linejoin="round"/>';
+    o += '<path' + (supOn ? ' class="hru-flow"' : '') + ' d="' + fresh + '" fill="none" stroke="' + (supOn ? cold : off) + '" stroke-width="3" stroke-dasharray="6 6" stroke-linejoin="round"/>';
+    o += '<path' + (exhOn ? ' class="hru-flow"' : '') + ' d="' + used + '" fill="none" stroke="' + (exhOn ? warm : off) + '" stroke-width="3" stroke-dasharray="6 6" stroke-linejoin="round"/>';
+    if (bypassKnown && !bypassOpen) o += '<path d="M250 241 C250 286 510 286 510 241" fill="none" stroke="#aaa" stroke-width="5" stroke-dasharray="2 6"/>';
+    // heat exchanger
+    o += '<polygon class="hru-hx" points="380,62 483,165 380,268 277,165"' + (bypassOpen ? ' opacity=".55"' : '') + '/>';
+    o += '<g stroke="#bbb" stroke-width="1"><line x1="330" y1="115" x2="430" y2="215"/><line x1="355" y1="90" x2="455" y2="190"/><line x1="305" y1="140" x2="405" y2="240"/></g>';
+    o += '<text x="380" y="' + (rec !== undefined ? 161 : 169) + '" text-anchor="middle" font-size="12" font-weight="bold" class="hru-dark">Heat exchanger</text>';
+    if (rec !== undefined) o += '<text x="380" y="179" text-anchor="middle" font-size="13" style="fill:#2a7d2a">recovery ' + rec + ' %</text>';
+    if (bypassKnown) o += '<text x="380" y="' + (bypassOpen ? 306 : 288) + '" text-anchor="middle" class="hru-lbl">bypass ' + (bypassOpen ? 'open' : 'closed') + (bypassPct !== undefined ? ' (' + Math.round(bypassPct) + ' %)' : bypassPos ? ' (position ' + esc(bypassPos) + ')' : '') + '</text>';
+    // fans: blades drawn around the centre, turned with animateTransform
+    var fan = function (cx, on, act, name, label) {
+      var f = '<g transform="translate(' + cx + ' 98)"><circle class="hru-fanc" r="17"/><g>';
+      if (on) f += '<animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="' + dur(act) + 's" repeatCount="indefinite"/>';
+      for (var b = 0; b < 3; b++) f += '<path d="M0 0 L10 -4 L5 -13 Z" class="hru-blade" transform="rotate(' + (b * 120) + ')"/>';
+      f += '</g></g><text x="' + cx + '" y="58" text-anchor="middle" class="hru-lbl">' + name + '</text>';
+      if (label) f += '<text x="' + cx + '" y="73" text-anchor="middle" font-size="12">' + label + '</text>';
+      return f;
+    };
+    o += fan(505, supOn, supAct === speed ? undefined : supAct, 'supply fan', fanLabel(supRpm, supFlow));
+    o += fan(255, exhOn, exhAct === speed ? undefined : exhAct, 'exhaust fan', fanLabel(exhRpm, exhFlow));
+    // frost valve on the outdoor air inlet
+    if (frostValve !== undefined || frost !== undefined) {
+      o += '<rect x="186" y="220" width="16" height="24" rx="3" fill="' + (frost ? '#bfdbfe' : '#fff') + '" stroke="' + cold + '" stroke-width="1.5"/>';
+      o += '<text x="194" y="260" text-anchor="middle" class="hru-lbl">frost' + (frostValve !== undefined ? ' ' + Math.round(frostValve) : '') + '</text>';
+    }
+    var side = function (xp, anchor, y, name, val) {
+      if (val === '') return '';
+      return '<text x="' + xp + '" y="' + y + '" text-anchor="' + anchor + '" class="hru-lbl">' + name + '</text><text x="' + xp + '" y="' + (y + 18) + '" text-anchor="' + anchor + '" font-size="15" font-weight="bold">' + val + '</text>';
+    };
+    o += side(16, 'start', 200, 'outdoor air in', temp(outdoor));
+    o += side(16, 'start', 66, 'exhaust air out', temp(exhaust));
+    o += side(744, 'end', 66, 'supply to house', temp(supply));
+    o += side(744, 'end', 200, 'extract from house', temp(extract));
+    o += '</svg>';
+
+    var tile = function (k, v, unit) { return v === undefined ? '' : '<div class="hru-tile"><div class="k">' + k + '</div><div class="v">' + esc(v) + (unit ? '<small>' + unit + '</small>' : '') + '</div></div>'; };
+    var co2 = num('co2'), rh = num('rh'), room = num('room'), aq = num('aq'), balance = num('balance'), filter = num('filter');
+    var tiles = tile('Room temperature', room === undefined ? undefined : r1(room), '°C') + tile('Highest CO2', co2 ? Math.round(co2) : undefined, 'ppm') +
+      tile('Highest humidity', rh ? Math.round(rh) : undefined, '%') + tile('Air quality', aq === undefined ? undefined : Math.round(aq), '%') +
+      tile('Balance', balance === undefined ? undefined : Math.round(balance), '%') + tile('Filter counter', filter === undefined ? undefined : Math.round(filter), '');
+    return { any: any, pills: pills, svg: o, tiles: tiles };
+  }
+
+  function esc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+
+  class IthoHruCard extends HTMLElement {
+    static findEntity(hass) {
+      if (!hass || !hass.states) return null;
+      var ids = Object.keys(hass.states);
+      for (var i = 0; i < ids.length; i++) {
+        var a = hass.states[ids[i]].attributes;
+        if (a && a.itho_key === 'hru_overview') return ids[i];
+      }
+      return null;
+    }
+    static getStubConfig(hass) {
+      var e = IthoHruCard.findEntity(hass);
+      return e ? { entity: e } : {};
+    }
+
+    setConfig(config) {
+      this._config = Object.assign({ tiles: true }, config || {});
+      this._last = null;
+      this._svg = null;
+      if (this.shadowRoot) this.shadowRoot.innerHTML = '';
+      if (this._hass) this._update();
+    }
+
+    getCardSize() { return 7; }
+
+    set hass(hass) {
+      this._hass = hass;
+      this._update();
+    }
+
+    _update() {
+      if (!this._hass) return;
+      if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
+      var root = this.shadowRoot;
+      var id = (this._config && this._config.entity) || IthoHruCard.findEntity(this._hass);
+      var st = id ? this._hass.states[id] : null;
+      var stamp = st ? id + '|' + st.last_updated : 'none';
+      if (stamp === this._last) return;
+      this._last = stamp;
+      if (!root.getElementById('draw')) {
+        root.innerHTML = '<style>' + STYLE + '</style><ha-card><div class="hd"><h2>' + esc((this._config && this._config.title) || 'Heat recovery unit') +
+          '</h2><span id="pills" style="display:contents"></span></div><div id="empty" class="empty"></div><div id="draw"></div><div id="tiles" class="hru-tiles"></div></ha-card>';
+        this._svg = null;
+      }
+      var r = hruBuild(st && st.attributes ? st.attributes.values : {});
+      var empty = root.getElementById('empty');
+      empty.textContent = r.any ? '' : !st ? (id ? 'Entity ' + id + ' not found.' : 'No IthoWiFi heat recovery unit found. Set entity in the card configuration.') : 'No values from the unit yet.';
+      empty.style.display = r.any ? 'none' : '';
+      root.getElementById('pills').innerHTML = r.any ? r.pills : '';
+      // redraw only on a change, so the fan and flow animations keep running
+      var svg = r.any ? r.svg : '';
+      if (svg !== this._svg) { this._svg = svg; root.getElementById('draw').innerHTML = svg; }
+      root.getElementById('tiles').innerHTML = r.any && this._config.tiles !== false ? r.tiles : '';
+    }
+  }
+
+  if (!customElements.get('itho-hru-card')) customElements.define('itho-hru-card', IthoHruCard);
+  window.customCards = window.customCards || [];
+  if (!window.customCards.some(function (c) { return c.type === 'itho-hru-card'; })) {
+    window.customCards.push({
+      type: 'itho-hru-card',
+      name: 'Itho heat recovery unit',
+      description: 'System overview of an Itho heat recovery unit (HRU) through the IthoWiFi add-on',
+      preview: true
+    });
+  }
+})();
