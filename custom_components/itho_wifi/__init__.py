@@ -30,6 +30,7 @@ from .const import (
     is_demandflow_device,
     is_fan_device,
     is_heatpump_device,
+    is_hru_device,
 )
 
 # Unique id suffixes of the entities on the add-on's device that only one device type gets.
@@ -141,7 +142,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         stale += HEATPUMP_ONLY_SUFFIXES
     if not is_autotemp_device(devtype):
         stale += AUTOTEMP_ONLY_SUFFIXES
-    if "HRU" not in str(devtype or ""):
+    if not is_hru_device(devtype):
         stale += ("hru_overview",)
     if not is_demandflow_device(devtype):
         stale += DEMANDFLOW_ONLY_SUFFIXES

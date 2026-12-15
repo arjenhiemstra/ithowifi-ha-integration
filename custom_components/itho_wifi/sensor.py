@@ -47,6 +47,7 @@ from .const import (
     MANUFACTURER,
     is_fan_device,
     is_heatpump_device,
+    is_hru_device,
 )
 from . import wpu
 from .coordinator import (
@@ -669,7 +670,7 @@ async def async_setup_entry(
         entities.append(IthoWpuCurrentFaultSensor(faults_coord, device_coord))
 
     # Heat recovery unit: one sensor with the values of the system overview card
-    if "HRU" in str((device_coord.data or {}).get("itho_devtype") or ""):
+    if is_hru_device((device_coord.data or {}).get("itho_devtype")):
         entities.append(IthoHruOverviewSensor(status_coord, device_coord))
 
     # Autotemp: one sub-device per room (thermostat A to L) with the room values from

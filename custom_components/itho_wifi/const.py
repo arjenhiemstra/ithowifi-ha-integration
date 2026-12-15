@@ -137,6 +137,13 @@ def is_demandflow_device(itho_devtype: str | None) -> bool:
         return False
     return any(t in itho_devtype for t in DEMANDFLOW_DEVICE_TYPES)
 
+
+def is_hru_device(itho_devtype: str | None) -> bool:
+    """Return True for a heat recovery unit. The HRU ECO 200 reports as CVE-SilentExtPlus."""
+    if not itho_devtype:
+        return False
+    return "HRU" in itho_devtype or itho_devtype == "CVE-SilentExtPlus"
+
 # Diagnostic sensor keys (entity_category = DIAGNOSTIC)
 DIAGNOSTIC_KEYS = {
     "Internal fault",
