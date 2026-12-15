@@ -127,7 +127,7 @@
       dists.forEach(function (d, di) {
         var y = manY0 + di * manH;
         var manX1 = portX0 - 14, manX2 = portX0 + 12 * (portW + portGap) - portGap + 10;
-        var fail = val(['Valve failure distributor ' + d.n, 'Valve failure detection distributor ' + d.n, 'Malfunction valve detection dist ' + d.n]);
+        var fail = val(['Valve failure distributor ' + d.n, 'Valve failure detection distributor ' + d.n, 'Malfunction valve detection dist ' + d.n, 'Malfunction valve detection distributor ' + d.n]);
         o += '<line x1="' + flowX + '" y1="' + (y + 40) + '" x2="' + manX1 + '" y2="' + (y + 40) + '" stroke="#d9534f" stroke-width="6"/>';
         o += '<line x1="' + retX + '" y1="' + (y + 62) + '" x2="' + manX1 + '" y2="' + (y + 62) + '" stroke="#5b9bd5" stroke-width="6"/>';
         o += '<rect x="' + manX1 + '" y="' + (y + 34) + '" width="' + (manX2 - manX1) + '" height="12" rx="4" fill="#d9534f"/>';
