@@ -5,4 +5,4 @@
 ## Fixes
 
 - **HRU card: HRU 350 and HRU ECO.** These units measure in two places, both behind the heat exchanger. The card now shows those as "supply to house" and "exhaust air out" and leaves out the room and outdoor temperatures the unit only repeats. The frost protection pill follows the unit status, and a negative speed or a humidity above 100 % is not shown.
-- **HRU card: HRU 250-300.** The bypass was drawn the wrong way round: this unit reports 100 during heat recovery and 0 during summer bypass. Temperatures that a unit without those sensors reports as fixed values (22, 10 and 10 °C) are left out.
+- **HRU card: HRU 250-300.** The bypass was drawn the wrong way round: this unit reports 100 during heat recovery and 0 during summer bypass. Temperatures that a unit without those sensors reports as fixed values (22, 10 and 10 °C) are left out. The outdoor air temperature then comes from the sensor behind the frost valve ("mixed outside air").

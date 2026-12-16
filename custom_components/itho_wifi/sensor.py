@@ -1109,6 +1109,7 @@ _HRU_OVERVIEW_KEYS = frozenset({
     "maxco2levelppm",
     "maxrhlevel",
     "measuredoutsidetemperaturec",
+    "measuredtemperatureofmixedoutsideairc",
     "numberofstepsthefrostvalveisopensteps",
     "outdoortempc",
     "outsidetemperaturec",
@@ -1120,6 +1121,7 @@ _HRU_OVERVIEW_KEYS = frozenset({
     "requestedspeed",
     "roomtempc",
     "rpmofthemotorrpm",
+    "status",
     "supplyactualrpm",
     "supplyfanactualrpm",
     "supplyfanrpm",
@@ -1131,6 +1133,8 @@ _HRU_OVERVIEW_KEYS = frozenset({
     "tempofsupplyairc",
     "theflowoftheblownairm3h",
     "theflowoftheinflatedairm3h",
+    "valveposition",
+    "valvepositionpulse",
     "ventilationsetpoint",
 })
 
