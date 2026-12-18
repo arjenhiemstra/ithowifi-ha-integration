@@ -97,6 +97,7 @@
     'svg .rotor { fill: none; stroke: #999; stroke-width: 3; transform-origin: 320px 200px; }',
     'svg .rotor.on { stroke: #e2714c; animation: wpuspin 1.6s linear infinite; }',
     '@keyframes wpuspin { to { transform: rotate(360deg); } }',
+    '.paused svg .flow.on, .paused svg .rotor.on { animation-play-state: paused; }',
     'svg .house { fill: var(--card-background-color, #fff); stroke: #777; stroke-width: 1.5; }',
     'svg .ground { fill: #d9c9a6; }',
     'svg .tank { fill: #fff8e6; stroke: #b98a2c; stroke-width: 1.5; } svg .tank ~ text { fill: #333; }',
@@ -186,11 +187,39 @@
     return '<div class="tile" id="wpd-tile-' + name + '"><div class="k">' + label + '</div><div class="v">-</div></div>';
   }
 
+  // Card editor: a form with the options; values equal to the default are left out of the card config
+  function defineEditor(tag, schema, labels, defaults) {
+    if (customElements.get(tag)) return;
+    customElements.define(tag, class extends HTMLElement {
+      setConfig(config) { this._config = config; this._draw(); }
+      set hass(hass) { this._hass = hass; this._draw(); }
+      _draw() {
+        if (!this._hass || !this._config) return;
+        var self = this;
+        if (!this._form) {
+          this._form = document.createElement('ha-form');
+          this._form.schema = schema;
+          this._form.computeLabel = function (s) { return labels[s.name] || s.name; };
+          this._form.addEventListener('value-changed', function (e) {
+            e.stopPropagation();
+            var c = Object.assign({}, e.detail.value);
+            Object.keys(c).forEach(function (k) { if (c[k] === defaults[k] || c[k] === '' || c[k] === undefined || c[k] === null) delete c[k]; });
+            self.dispatchEvent(new CustomEvent('config-changed', { detail: { config: c }, bubbles: true, composed: true }));
+          });
+          this.appendChild(this._form);
+        }
+        this._form.hass = this._hass;
+        this._form.data = Object.assign({}, defaults, this._config);
+      }
+    });
+  }
+
   class IthoHeatpumpCard extends HTMLElement {
     static getStubConfig(hass) {
       var dev = IthoHeatpumpCard.findDevice(hass);
       return dev ? { device_id: dev } : {};
     }
+    static getConfigElement() { return document.createElement('itho-heatpump-card-editor'); }
 
     // The first device with the heat pump fault entity of the itho_wifi integration
     static findDevice(hass) {
@@ -213,6 +242,46 @@
 
     getCardSize() { return 8; }
 
+    // The animations repaint the drawing every frame, also when the card is out of view. On a phone that
+    // makes the dashboard stutter, so they only run while the card is in view and the page is not scrolled.
+    connectedCallback() {
+      var self = this;
+      this._visible = true;
+      this._busy = false;
+      if (window.IntersectionObserver) {
+        this._io = new IntersectionObserver(function (e) { self._visible = e[e.length - 1].isIntersecting; self._anim(); });
+        this._io.observe(this);
+      }
+      this._onScroll = function () {
+        clearTimeout(self._busyTimer);
+        self._busyTimer = setTimeout(function () { self._busy = false; self._anim(); }, 300);
+        if (!self._busy) { self._busy = true; self._anim(); }
+      };
+      this._onVis = function () { self._anim(); };
+      window.addEventListener('scroll', this._onScroll, { capture: true, passive: true });
+      window.addEventListener('touchmove', this._onScroll, { capture: true, passive: true });
+      document.addEventListener('visibilitychange', this._onVis);
+      this._anim();
+    }
+
+    disconnectedCallback() {
+      if (this._io) this._io.disconnect();
+      clearTimeout(this._busyTimer);
+      window.removeEventListener('scroll', this._onScroll, { capture: true });
+      window.removeEventListener('touchmove', this._onScroll, { capture: true });
+      document.removeEventListener('visibilitychange', this._onVis);
+    }
+
+    _anim() {
+      var draw = this.shadowRoot && this.shadowRoot.getElementById('wpd-body');
+      if (!draw) return;
+      var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var run = (!this._config || this._config.animation !== false) && !still && this._visible !== false && !this._busy && !document.hidden;
+      draw.classList.toggle('paused', !run);
+      var svg = draw.querySelector('svg');
+      if (svg && svg.pauseAnimations) { if (run) svg.unpauseAnimations(); else svg.pauseAnimations(); }
+    }
+
     set hass(hass) {
       this._hass = hass;
       if (!this._root) this._render();
@@ -229,6 +298,7 @@
         '<h3 id="wpd-h-energy">Energy</h3><div id="wpd-tiles-energy" class="tiles">' + TILES_E.map(function (t) { return tile(t[0], t[1]); }).join('') + '</div>' +
         '</div><div id="wpd-empty" class="empty hidden"></div></ha-card>';
       this._root = this.shadowRoot;
+      this._anim();
     }
 
     $(id) { return this._root ? this._root.getElementById(id) : null; }
@@ -383,6 +453,13 @@
     }
   }
 
+  defineEditor('itho-heatpump-card-editor', [
+    { name: 'device_id', selector: { device: { integration: 'itho_wifi' } } },
+    { name: 'title', selector: { text: {} } },
+    { name: 'animation', selector: { boolean: {} } },
+    { name: 'tiles', selector: { boolean: {} } }
+  ], { device_id: 'Device (empty: first heat pump)', title: 'Title', animation: 'Animate the flows, pumps and compressor', tiles: 'Show the tiles below the drawing' },
+  { animation: true, tiles: true });
   if (!customElements.get('itho-heatpump-card')) customElements.define('itho-heatpump-card', IthoHeatpumpCard);
   window.customCards = window.customCards || [];
   if (!window.customCards.some(function (c) { return c.type === 'itho-heatpump-card'; })) {

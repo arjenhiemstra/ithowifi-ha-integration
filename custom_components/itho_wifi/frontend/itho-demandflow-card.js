@@ -32,6 +32,33 @@
   function num(v) { if (v === undefined || v === null || v === '') return undefined; var n = Number(v); return isNaN(n) ? undefined : n; }
   function co2Color(ppm) { return ppm === undefined ? '#bbb' : ppm < 800 ? '#2a7d2a' : ppm < 1200 ? '#c77700' : '#c62828'; }
 
+  // Card editor: a form with the options; values equal to the default are left out of the card config
+  function defineEditor(tag, schema, labels, defaults) {
+    if (customElements.get(tag)) return;
+    customElements.define(tag, class extends HTMLElement {
+      setConfig(config) { this._config = config; this._draw(); }
+      set hass(hass) { this._hass = hass; this._draw(); }
+      _draw() {
+        if (!this._hass || !this._config) return;
+        var self = this;
+        if (!this._form) {
+          this._form = document.createElement('ha-form');
+          this._form.schema = schema;
+          this._form.computeLabel = function (s) { return labels[s.name] || s.name; };
+          this._form.addEventListener('value-changed', function (e) {
+            e.stopPropagation();
+            var c = Object.assign({}, e.detail.value);
+            Object.keys(c).forEach(function (k) { if (c[k] === defaults[k] || c[k] === '' || c[k] === undefined || c[k] === null) delete c[k]; });
+            self.dispatchEvent(new CustomEvent('config-changed', { detail: { config: c }, bubbles: true, composed: true }));
+          });
+          this.appendChild(this._form);
+        }
+        this._form.hass = this._hass;
+        this._form.data = Object.assign({}, defaults, this._config);
+      }
+    });
+  }
+
   class IthoDemandFlowCard extends HTMLElement {
     static findEntity(hass) {
       if (!hass || !hass.states) return null;
@@ -46,6 +73,7 @@
       var e = IthoDemandFlowCard.findEntity(hass);
       return e ? { entity: e } : {};
     }
+    static getConfigElement() { return document.createElement('itho-demandflow-card-editor'); }
 
     setConfig(config) {
       this._config = Object.assign({ unused_zones: true }, config || {});
@@ -56,6 +84,46 @@
     }
 
     getCardSize() { return 8; }
+
+    // The animations repaint the drawing every frame, also when the card is out of view. On a phone that
+    // makes the dashboard stutter, so they only run while the card is in view and the page is not scrolled.
+    connectedCallback() {
+      var self = this;
+      this._visible = true;
+      this._busy = false;
+      if (window.IntersectionObserver) {
+        this._io = new IntersectionObserver(function (e) { self._visible = e[e.length - 1].isIntersecting; self._anim(); });
+        this._io.observe(this);
+      }
+      this._onScroll = function () {
+        clearTimeout(self._busyTimer);
+        self._busyTimer = setTimeout(function () { self._busy = false; self._anim(); }, 300);
+        if (!self._busy) { self._busy = true; self._anim(); }
+      };
+      this._onVis = function () { self._anim(); };
+      window.addEventListener('scroll', this._onScroll, { capture: true, passive: true });
+      window.addEventListener('touchmove', this._onScroll, { capture: true, passive: true });
+      document.addEventListener('visibilitychange', this._onVis);
+      this._anim();
+    }
+
+    disconnectedCallback() {
+      if (this._io) this._io.disconnect();
+      clearTimeout(this._busyTimer);
+      window.removeEventListener('scroll', this._onScroll, { capture: true });
+      window.removeEventListener('touchmove', this._onScroll, { capture: true });
+      document.removeEventListener('visibilitychange', this._onVis);
+    }
+
+    _anim() {
+      var draw = this.shadowRoot && this.shadowRoot.getElementById('draw');
+      if (!draw) return;
+      var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var run = (!this._config || this._config.animation !== false) && !still && this._visible !== false && !this._busy && !document.hidden;
+      draw.classList.toggle('paused', !run);
+      var svg = draw.querySelector('svg');
+      if (svg && svg.pauseAnimations) { if (run) svg.unpauseAnimations(); else svg.pauseAnimations(); }
+    }
 
     set hass(hass) {
       this._hass = hass;
@@ -87,7 +155,7 @@
       root.getElementById('sub').innerHTML = zones.length ? parts.join(' &middot; ') : '';
       // redraw only on a change, so the fan animation keeps running
       var svg = zones.length ? this._draw(a, zones) : '';
-      if (svg !== this._svg) { this._svg = svg; root.getElementById('draw').innerHTML = svg; }
+      if (svg !== this._svg) { this._svg = svg; root.getElementById('draw').innerHTML = svg; this._anim(); }
     }
 
     _draw(a, zones) {
@@ -158,6 +226,13 @@
     }
   }
 
+  defineEditor('itho-demandflow-card-editor', [
+    { name: 'entity', selector: { entity: { domain: 'sensor', integration: 'itho_wifi' } } },
+    { name: 'title', selector: { text: {} } },
+    { name: 'animation', selector: { boolean: {} } },
+    { name: 'unused_zones', selector: { boolean: {} } }
+  ], { entity: 'System overview sensor (empty: first DemandFlow)', title: 'Title', animation: 'Animate the fan', unused_zones: 'Show the zones without values' },
+  { animation: true, unused_zones: true });
   if (!customElements.get('itho-demandflow-card')) customElements.define('itho-demandflow-card', IthoDemandFlowCard);
   window.customCards = window.customCards || [];
   if (!window.customCards.some(function (c) { return c.type === 'itho-demandflow-card'; })) {

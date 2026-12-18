@@ -36,9 +36,12 @@ type: custom:itho-heatpump-card
 device_id: <device id of the add-on>   # optional, the first heat pump is used otherwise
 title: Heat pump                        # optional
 tiles: true                             # optional, hide the refrigerant and energy tiles with false
+animation: true                         # optional, false gives a still drawing
 ```
 
 The card reads the status sensors of the device, so keep them selected in the integration options (they are selected by default). Values the unit does not report are left out, the same way as on the add-on's landing page.
+
+The heat pump, HRU and DemandFlow cards have a visual editor with the same options. Their animations pause while the card is out of view, while the dashboard is scrolled and when the device asks for reduced motion, because a running animation costs a phone noticeable effort. Switch **Animate** off in the card editor (or `animation: false`) for a drawing that never moves.
 
 ## Autotemp card
 
@@ -61,6 +64,7 @@ type: custom:itho-hru-card
 entity: sensor.itho_hru_350_system_overview   # optional, the first heat recovery unit is used otherwise
 title: Heat recovery unit                      # optional
 tiles: true                                    # optional, false hides the tiles below the drawing
+animation: true                                # optional, false gives a still drawing
 ```
 
 The card needs only the **System overview** diagnostic sensor of the add-on (values as attributes, not recorded in the history), so it does not depend on the sensor selection. Parts the unit does not report are left out. The heat recovery percentage is calculated from the outdoor, supply and extract temperatures and is shown only with the bypass closed and at least 3 degrees between inside and outside.
@@ -76,6 +80,7 @@ type: custom:itho-demandflow-card
 entity: sensor.itho_demandflow_system_overview   # optional, the first DemandFlow is used otherwise
 title: DemandFlow / QualityFlow                   # optional
 unused_zones: true                                # optional, false hides the zones without values
+animation: true                                   # optional, false gives a still drawing
 ```
 
 The card needs only the **System overview** diagnostic sensor of the add-on (zones and values as attributes, not recorded in the history). Zone names are the names given on the add-on's landing page, or the unit's own zone names. The CO2 value is green below 800 ppm, orange below 1200 ppm and red above.
