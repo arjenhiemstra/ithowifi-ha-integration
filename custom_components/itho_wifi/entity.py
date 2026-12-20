@@ -52,6 +52,12 @@ def addon_device_info(info: dict | None, host: str) -> DeviceInfo:
     itho_fw = info.get("itho_fwversion", "")
     itho_hw = info.get("itho_hwversion", "")
     addon_fw = info.get("add-on_fwversion", "")
+    mac = info.get("add-on_hwid")
+    connections = (
+        {(dr.CONNECTION_NETWORK_MAC, dr.format_mac(mac))}
+        if isinstance(mac, str) and mac.strip() and mac.strip().lower() != "unknown"
+        else set()
+    )
 
     # Model line: show Itho device details
     itho_details = itho_devtype
@@ -71,6 +77,7 @@ def addon_device_info(info: dict | None, host: str) -> DeviceInfo:
 
     return DeviceInfo(
         identifiers={(DOMAIN, info.get("add-on_hwid", "unknown"))},
+        connections=connections,
         name=f"Itho {itho_devtype}",
         manufacturer=MANUFACTURER,
         model=f"WiFi add-on for {itho_details}",
