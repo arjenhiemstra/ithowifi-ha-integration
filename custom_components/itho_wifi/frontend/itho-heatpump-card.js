@@ -436,12 +436,15 @@
 
       // tiles
       var showTiles = this._config.tiles !== false;
+      // energy counters (kWh/MWh) stay hidden while all of them read 0, e.g. no kWh meter on the unit
+      var counters = TILES_E.filter(function (t) { return /^e[A-Z]/.test(t[0]); }).map(function (t) { return pick(t[0]); });
+      var noCounters = counters.every(function (v) { return v === undefined || num(v) === 0; });
       var fill = function (list) {
         var any = false;
         list.forEach(function (t) {
           var name = t[0], v = pick(name), el = self.$('wpd-tile-' + name);
           if (!el) return;
-          if (v === undefined || !showTiles) { el.style.display = 'none'; return; }
+          if (v === undefined || !showTiles || (noCounters && /^e[A-Z]/.test(name))) { el.style.display = 'none'; return; }
           any = true; el.style.display = '';
           var unit = self.unitOf(name), txt = name === 'cop' && num(v) !== null ? num(v).toFixed(2) : fmt(v, unit);
           el.querySelector('.v').innerHTML = txt + (unit && txt !== 'n/a' ? '<small>' + unit + '</small>' : '');
